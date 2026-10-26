@@ -33,6 +33,11 @@ class FakeWalletManager(WalletManager):
     async def get_wallet_for_amount(self, amount: int) -> WalletV5R1:
         return self.wallet
 
+    async def get_wallet_for_usdt_transfer(
+        self, jetton_wallet_address, ton_amount: int, usdt_units: int
+    ) -> WalletV5R1:
+        return self.wallet
+
 
 @pytest.fixture
 def wallet_manager() -> WalletManager:

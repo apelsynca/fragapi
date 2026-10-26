@@ -1,9 +1,10 @@
 import structlog
-from ton_core import NetworkGlobalID
+from ton_core import Address, NetworkGlobalID, to_nano
 from tonutils.contracts import WalletV5R1
 
 from src.config import settings
 from src.logging import Logger
+from src.wallet.usdt import get_usdt_balance, get_usdt_jetton_wallet_address
 
 if settings.is_production():
     env_network_id = NetworkGlobalID.MAINNET
@@ -41,3 +42,45 @@ class WalletManager:
             )
 
         return selected_wallet
+
+    async def get_usdt_jetton_wallet_address(self) -> Address:
+        return await get_usdt_jetton_wallet_address()
+
+    async def get_usdt_balance(self) -> int:
+        return await get_usdt_balance(
+            client=self.wallet.client,
+            jetton_wallet_address=await self.get_usdt_jetton_wallet_address(),
+        )
+
+    async def get_wallet_for_usdt_transfer(
+        self, jetton_wallet_address: Address, ton_amount: int, usdt_units: int
+    ) -> WalletV5R1:
+        """
+        Wallet that can send `usdt_units` USDT from its own jetton wallet,
+        attaching `ton_amount` nano TON for gas.
+        """
+        selected_wallet = self.wallet
+
+        if jetton_wallet_address != await self.get_usdt_jetton_wallet_address():
+            raise WalletManagerError(
+                f"{jetton_wallet_address} is not the USDT jetton wallet of the wallet"
+            )
+
+        await selected_wallet.refresh()
+        if selected_wallet.balance <= ton_amount:
+            raise WalletManagerError(
+                f"There is no wallet with TON for the gas amount = {ton_amount}"
+            )
+
+        usdt_balance = await self.get_usdt_balance()
+        if usdt_balance < usdt_units:
+            raise WalletManagerError(
+                f"There is no wallet with USDT balance for amount = {usdt_units}"
+            )
+
+        return selected_wallet
+
+    async def get_swappable_ton(self) -> int:
+        """Nano TON that can be swapped while keeping the gas reserve."""
+        balance = await self.get_balance()
+        return max(0, balance - to_nano(settings.WALLET_TON_GAS_RESERVE))

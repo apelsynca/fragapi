@@ -2,20 +2,25 @@ import random
 
 import pytest
 from pytest_mock import MockerFixture
-from ton_core import to_amount
+from ton_core import Address, Cell, JettonTransferBody, TextCommentBody, to_amount
 
+from src.balance_migration.service import BalancesNotMigrated
 from src.config import settings
 from src.deposit.repository import DepositRepository
 from src.deposit.service import deposit as deposit_service
+from src.deposit.tasks import deposit_convert_ton
 from src.deposit.ton_payload import TonDepositPayload
+from src.enums import Currency
 from src.exceptions import BadRequest, FragError, ResourceNotFound
 from src.kit.pagination import PaginationParams
-from src.models import User
+from src.models import BalanceMigration, User
 from src.models.deposits import Deposit, DepositStatus
 from src.postgres import AsyncSession
 from tests.deposit.conftest import create_deposit
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import create_ton_transaction, rstr
+
+pytestmark = pytest.mark.usefixtures("balances_migrated")
 
 
 @pytest.mark.asyncio
@@ -24,6 +29,7 @@ async def test_creates_right(session: AsyncSession, user: User) -> None:
         session=session,
         user=user,
         amount=settings.MIN_TON_DEPOSIT_AMOUNT + random.randint(1, 10),
+        currency=Currency.ton,
     )
 
     repository = DepositRepository.from_session(session)
@@ -39,7 +45,10 @@ async def test_raises_if_less_than_min_dep_amount(
 ) -> None:
     with pytest.raises(BadRequest):
         await deposit_service.create(
-            session=session, user=user, amount=settings.MIN_TON_DEPOSIT_AMOUNT - 0.05
+            session=session,
+            user=user,
+            amount=settings.MIN_TON_DEPOSIT_AMOUNT - 0.05,
+            currency=Currency.ton,
         )
 
 
@@ -58,21 +67,23 @@ async def test_raises_not_found_if_not_found(
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("amount", [0.25, 0.5, 2, 52.25, 102.2125, 999.9, 10000])
-async def test_increases_users_balance_and_cannot_call_twice(
+@pytest.mark.parametrize("amount", [0.5, 2, 52.25, 102.2125, 999.9, 10000])
+async def test_complete_ton_before_migration_credits_ton_and_cannot_call_twice(
     save_fixture: SaveFixture,
     session: AsyncSession,
     user: User,
     amount: float,
     mocker: MockerFixture,
+    balances_migrated: BalanceMigration,
 ) -> None:
+    # balances are still TON valued, this TON is swapped with the wallet later
+    await session.delete(balances_migrated)
+    await session.flush()
+
     assert user.balance == 0
     enqueue_new_deposit_admin_log_task_mock = mocker.patch(
         "src.deposit.service.enqueue_new_deposit_admin_log_task"
     )
-
-    if amount < settings.MIN_TON_DEPOSIT_AMOUNT:
-        raise RuntimeError("Skipped since too low")  # lol :)
 
     hash = rstr("somehash")
     deposit = await create_deposit(
@@ -88,6 +99,8 @@ async def test_increases_users_balance_and_cannot_call_twice(
 
     assert user.balance == deposit.amount
     assert user.balance == float(to_amount(transaction.nano_amount))
+    assert deposit.status == DepositStatus.completed
+    assert deposit.credited_amount == amount
     enqueue_new_deposit_admin_log_task_mock.assert_called_once_with(deposit=deposit)
 
     # And
@@ -96,6 +109,169 @@ async def test_increases_users_balance_and_cannot_call_twice(
         await deposit_service.complete_ton(
             session=session, transaction=transaction, ref_hash=hash
         )
+
+
+@pytest.mark.asyncio
+async def test_complete_ton_enqueues_conversion(
+    save_fixture: SaveFixture,
+    session: AsyncSession,
+    user: User,
+    mocker: MockerFixture,
+) -> None:
+    enqueue_task_mock = mocker.patch("src.deposit.service.enqueue_task")
+    admin_log_mock = mocker.patch(
+        "src.deposit.service.enqueue_new_deposit_admin_log_task"
+    )
+
+    hash = rstr("somehash")
+    deposit = await create_deposit(save_fixture, user=user, amount=2, hash=hash)
+    transaction = await create_ton_transaction(
+        save_fixture, amount=2, message_hash="xxx0xxx"
+    )
+
+    await deposit_service.complete_ton(
+        session=session, transaction=transaction, ref_hash=hash
+    )
+
+    assert user.balance == 0  # credited by the conversion task
+    assert deposit.status == DepositStatus.converting
+    assert deposit.ton_transaction == transaction
+    enqueue_task_mock.assert_called_once_with(
+        deposit_convert_ton, deposit_id=deposit.id
+    )
+    admin_log_mock.assert_not_called()
+
+    with pytest.raises(FragError, match="Status is wrong"):
+        await deposit_service.complete_ton(
+            session=session, transaction=transaction, ref_hash=hash
+        )
+
+
+@pytest.mark.asyncio
+async def test_complete_usdt_credits_balance(
+    save_fixture: SaveFixture,
+    session: AsyncSession,
+    user: User,
+    mocker: MockerFixture,
+) -> None:
+    admin_log_mock = mocker.patch(
+        "src.deposit.service.enqueue_new_deposit_admin_log_task"
+    )
+
+    hash = rstr("somehash")
+    deposit = await create_deposit(
+        save_fixture, user=user, amount=12.5, hash=hash, currency=Currency.usdt
+    )
+    transaction = await create_ton_transaction(
+        save_fixture, amount=0.000000001, message_hash="xxx0xxx"
+    )
+
+    await deposit_service.complete_usdt(
+        session=session, transaction=transaction, ref_hash=hash, usdt_units=12_500_000
+    )
+
+    assert user.balance == 12.5
+    assert deposit.status == DepositStatus.completed
+    assert deposit.credited_amount == 12.5
+    admin_log_mock.assert_called_once_with(deposit=deposit)
+
+
+@pytest.mark.asyncio
+async def test_complete_usdt_raises_on_different_amount(
+    save_fixture: SaveFixture, session: AsyncSession, user: User
+) -> None:
+    hash = rstr("somehash")
+    await create_deposit(
+        save_fixture, user=user, amount=12.5, hash=hash, currency=Currency.usdt
+    )
+    transaction = await create_ton_transaction(save_fixture, message_hash="xxx0xxx")
+
+    with pytest.raises(BadRequest):
+        await deposit_service.complete_usdt(
+            session=session,
+            transaction=transaction,
+            ref_hash=hash,
+            usdt_units=12_499_999,
+        )
+
+    assert user.balance == 0
+
+
+@pytest.mark.asyncio
+async def test_complete_usdt_raises_for_ton_deposit(
+    save_fixture: SaveFixture, session: AsyncSession, user: User
+) -> None:
+    hash = rstr("somehash")
+    await create_deposit(save_fixture, user=user, amount=12.5, hash=hash)
+    transaction = await create_ton_transaction(save_fixture, message_hash="xxx0xxx")
+
+    with pytest.raises(BadRequest):
+        await deposit_service.complete_usdt(
+            session=session,
+            transaction=transaction,
+            ref_hash=hash,
+            usdt_units=12_500_000,
+        )
+
+    assert user.balance == 0
+
+
+@pytest.mark.asyncio
+async def test_create_refuses_before_migration(
+    session: AsyncSession, user: User, balances_migrated: BalanceMigration
+) -> None:
+    await session.delete(balances_migrated)
+    await session.flush()
+
+    with pytest.raises(BalancesNotMigrated):
+        await deposit_service.create(
+            session=session, user=user, amount=10, currency=Currency.usdt
+        )
+
+
+@pytest.mark.asyncio
+async def test_create_usdt_rounds_to_jetton_decimals_and_checks_min(
+    session: AsyncSession, user: User
+) -> None:
+    deposit = await deposit_service.create(
+        session=session, user=user, amount=1.23456789, currency=Currency.usdt
+    )
+    assert deposit.amount == 1.234567
+    assert deposit.currency == Currency.usdt
+
+    with pytest.raises(BadRequest):
+        await deposit_service.create(
+            session=session,
+            user=user,
+            amount=settings.MIN_USDT_DEPOSIT_AMOUNT - 0.01,
+            currency=Currency.usdt,
+        )
+
+
+@pytest.mark.asyncio
+async def test_create_usdt_gives_jetton_transfer_to_wallet_with_ref(
+    session: AsyncSession, user: User, mocker: MockerFixture, save_fixture: SaveFixture
+) -> None:
+    ref_hash = "SomekingoF-Hashxx"
+    deposit = await create_deposit(
+        save_fixture, user=user, amount=6.25, hash=ref_hash, currency=Currency.usdt
+    )
+    mocker.patch.object(deposit_service, "create", return_value=deposit)
+
+    message = await deposit_service.create_usdt(session=session, user=user, amount=6.25)
+
+    assert message.amount == "6250000"
+    assert message.destination == settings.TON_ADDRESS
+    assert message.jetton_master_address == settings.USDT_MASTER_ADDRESS
+
+    body = Cell.one_from_boc(message.payload).begin_parse()
+    transfer = JettonTransferBody.deserialize(body)
+    assert transfer.jetton_amount == 6_250_000
+    assert transfer.destination == Address(settings.TON_ADDRESS)
+    assert transfer.forward_amount > 0  # otherwise there is no notification
+    assert transfer.forward_payload is not None
+    comment = TextCommentBody.deserialize(transfer.forward_payload.begin_parse())
+    assert TonDepositPayload.from_comment(comment.text).ref_hash == ref_hash
 
 
 @pytest.mark.asyncio

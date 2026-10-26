@@ -33,7 +33,8 @@ class BaseBuyResponse(Schema):
     photo: str  # backwards compatibility
     name: str
     amount: Annotated[
-        float, Field(gt=0, description="Amount that was reduced from your balance")
+        float,
+        Field(gt=0, description="Amount in USDT that was reduced from your balance"),
     ]
 
     @computed_field

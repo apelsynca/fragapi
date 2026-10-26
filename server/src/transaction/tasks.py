@@ -11,6 +11,7 @@ from tonutils.contracts import WalletV5R1
 from tonutils.contracts.wallet.messages import TONTransferBuilder
 
 from src.bot import custom_emoji
+from src.enums import Currency
 from src.exceptions import BadRequest, ResourceNotFound
 from src.fee import fee_calculator
 from src.kit.ton_connect import TonConnectMessage, TonConnectTransaction
@@ -27,7 +28,7 @@ from src.telegram_log.transaction import (
 )
 from src.ton_transaction.tasks import ton_transaction_find_real_hash
 from src.transaction.repository import TransactionRepository
-from src.transaction.utils import validate_tc_transaction
+from src.transaction.utils import get_jetton_transfer, validate_tc_transaction
 from src.wallet.manager import WalletManager
 from src.wallet.send_gate import WalletSendGate
 from src.worker import enqueue_task, worker_task_with_queue_manager
@@ -144,11 +145,16 @@ async def _already_submitted(session: AsyncSession, transaction: Transaction) ->
 
 
 async def _prepare_wallet_and_seqno(
-    wallet_manager: WalletManager, amount: int
+    wallet_manager: WalletManager, tc_msg: TonConnectMessage
 ) -> tuple[WalletV5R1, int]:
     # Must run inside the gate; doing this before waiting could sign
     # multiple sends with the same stale wallet seqno.
-    wallet = await wallet_manager.get_wallet_for_amount(amount=amount)
+    jetton_transfer = get_jetton_transfer(tc_msg)
+    wallet = await wallet_manager.get_wallet_for_usdt_transfer(
+        jetton_wallet_address=Address(tc_msg.address),
+        ton_amount=tc_msg.amount,
+        usdt_units=jetton_transfer.amount,
+    )
     seqno = await wallet.seqno()
     return wallet, seqno
 
@@ -225,9 +231,7 @@ async def _send_purchase(
             if _purchase_expired(valid_until):
                 return False
 
-            wallet, seqno = await _prepare_wallet_and_seqno(
-                wallet_manager, tc_msg.amount
-            )
+            wallet, seqno = await _prepare_wallet_and_seqno(wallet_manager, tc_msg)
             await send_gate.assert_owned()
             ext_msg = await _build_and_sign_transaction(
                 wallet, tc_msg, body, seqno, valid_until
@@ -285,14 +289,15 @@ async def _enqueue_purchase_notifications(
 
 DAILY_LOG_TEXT = (
     "🗓 Daily stats - {date}\n\n"
-    f"Total balance: <b>{{total_balance:.2f}} {custom_emoji.GRAM.html}</b>\n\n"
-    f"Volume: <b>{{volume:.2f}} {custom_emoji.GRAM.html}</b>\n"
-    f"Raw volume: <b>{{raw_commission_amount:.2f}} {custom_emoji.GRAM.html}</b>\n\n"
+    "Total balance: <b>{total_balance:.2f} USDT</b>\n\n"
+    "Volume: <b>{volume:.2f} USDT</b>\n"
+    "Raw volume: <b>{raw_commission_amount:.2f} USDT</b>\n\n"
     "Transactions: <b>{transactions_count}</b> 🧾\n"
     "Transactions unique users: <b>{transactions_unique_users}</b> 👤\n\n"
     "Users: <b>{new_users_count}</b> 🐣 [<i>{users_total_count}</i>]\n"
     "Deposits: [<i>Req{deposit_requests_count}</i>] "
-    f"<b>{{deposits_count}}</b> - <b>{{deposits_amount:.2f}} {custom_emoji.GRAM.html}</b> 📊"
+    "<b>{deposits_count}</b> - <b>{deposits_amount:.2f} USDT</b> 📊\n"
+    f"TON deposits: <b>{{ton_deposits_amount:.2f}} {custom_emoji.GRAM.html}</b>"
 )
 
 
@@ -308,7 +313,10 @@ async def transactions_log_daily_stats(
     total_balance = await session.scalar(select(func.sum(User.balance))) or 0
 
     trans_stmt = select(
-        func.coalesce(func.sum(Transaction.amount), 0),
+        func.coalesce(
+            func.sum(Transaction.amount).filter(Transaction.currency == Currency.usdt),
+            0,
+        ),
         func.count(Transaction.id),
         func.count(func.distinct(Transaction.user_id)),
     ).where(func.date(Transaction.created_at) == yesterday_date)
@@ -327,13 +335,17 @@ async def transactions_log_daily_stats(
     users_total_count = await session.scalar(select(func.count(User.id))) or 0
 
     deposit_stmt = select(
-        func.count(Deposit.id), func.coalesce(func.sum(Deposit.amount), 0)
+        func.count(Deposit.id),
+        func.coalesce(func.sum(Deposit.credited_amount), 0),
+        func.coalesce(
+            func.sum(Deposit.amount).filter(Deposit.currency == Currency.ton), 0
+        ),
     ).where(
         func.date(Deposit.created_at) == yesterday_date,
         Deposit.status == DepositStatus.completed,
     )
     dep_result = await session.execute(deposit_stmt)
-    deposits_count, deposits_amount = dep_result.one()
+    deposits_count, deposits_amount, ton_deposits_amount = dep_result.one()
 
     dep_req_stmt = select(func.count(Deposit.id)).where(
         func.date(Deposit.created_at) == yesterday_date
@@ -352,6 +364,7 @@ async def transactions_log_daily_stats(
             new_users_count=new_users,
             deposits_count=deposits_count,
             deposits_amount=deposits_amount,
+            ton_deposits_amount=ton_deposits_amount,
             users_total_count=users_total_count,
             deposit_requests_count=deposit_requests_count,
         ),

@@ -7,6 +7,7 @@ from tests.fixtures.fragment import *
 from tests.fixtures.random_objects import *
 from tests.fixtures.redis import *
 from tests.fixtures.ton_connect import *
+from tests.fixtures.usdt import *
 from tests.fixtures.worker import *
 
 # Quiet down external libraries during testing

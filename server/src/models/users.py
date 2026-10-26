@@ -22,7 +22,7 @@ class User(TimestampedModel):
     username: Mapped[str | None] = mapped_column(unique=True)
     is_premium: Mapped[bool] = mapped_column(default=False)
 
-    balance: Mapped[float] = mapped_column(default=0)
+    balance: Mapped[float] = mapped_column(default=0)  # USDT
     role: Mapped[UserRole] = mapped_column(default=UserRole.USER)
 
     transactions: Mapped[list["Transaction"]] = relationship(back_populates="user")

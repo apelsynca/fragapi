@@ -1,8 +1,7 @@
-from ton_core import to_amount
-
 from src.bot import custom_emoji
 from src.config import settings
 from src.enums import TransactionReason
+from src.fee import fee_calculator
 from src.models import TelegramLogsSource, Transaction
 from src.telegram_log.tasks import admin_telegram_notification_send, telegram_log_send
 from src.worker import enqueue_task
@@ -10,7 +9,7 @@ from src.worker import enqueue_task
 USER_TELEGRAM_LOG_TEXT = (
     "{head_emoji} <b>Новая транзакция</b>\n\n"
     "Тип: {reason}\n"
-    f"Сумма: <b>{{amount:.4f}} {custom_emoji.GRAM.html}</b>\n\n"
+    "Сумма: <b>{amount:.4f} USDT</b>\n\n"
     "Юзернейм получателя: @{username}\n"
     "Payload: {value}"
 )
@@ -46,8 +45,7 @@ ADMIN_TELEGRAM_TRANSACTION_TITLE_TEMPLATE = (
 ADMIN_TELEGRAM_TRANSACTION_TEXT = (
     "{head_emoji} <b>New {head_title_url}</b>\n\n"
     "User: {user_field}\n"
-    f"Amount: <b>{{amount:.4f}} {custom_emoji.GRAM.html}</b> "
-    f"<i>+{{fee_amount:.5f}} {custom_emoji.GRAM.html}</i>\n\n"
+    "Amount: <b>{amount:.4f} USDT</b> <i>+{fee_amount:.5f} USDT</i>\n\n"
     "To username: <i>{username}</i>\n"
     "Payload: <i>{value_str}</i>"
 )
@@ -61,8 +59,8 @@ def enqueue_transaction_admin_log_task(transaction: Transaction):
     elif transaction.stars_amount:
         value_str = f"{transaction.stars_amount} stars"
 
-    fee_amount = transaction.amount - float(
-        to_amount(transaction.ton_transaction.nano_amount)
+    fee_amount = transaction.amount - fee_calculator.approx_before_fees(
+        transaction.amount
     )
 
     head_title_url = (

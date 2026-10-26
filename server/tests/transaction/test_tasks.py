@@ -11,7 +11,7 @@ from pytest_mock import MockerFixture
 from ton_core import Address, Cell, WalletV5Params, to_nano
 from tonutils.contracts import WalletV5R1
 
-from src.enums import TransactionReason
+from src.enums import Currency, TransactionReason
 from src.exceptions import BadRequest, FragRequestValidationError, ResourceNotFound
 from src.fee import fee_calculator
 from src.kit.ton_connect import TonConnectMessage, TonConnectTransaction
@@ -156,7 +156,7 @@ async def test_process_calls_transfer(
     wallet_mock.client = MagicMock()
     wallet_mock.client.send_message = mocker_send = AsyncMock()
 
-    wallet_manager_mock.get_wallet_for_amount.return_value = wallet_mock
+    wallet_manager_mock.get_wallet_for_usdt_transfer.return_value = wallet_mock
 
     # When
     await fragment_transaction_process(
@@ -354,10 +354,14 @@ async def create_deposit(
     created_at: datetime,
     *,
     completed: bool = True,
+    currency: Currency = Currency.usdt,
+    credited_amount: float | None = None,
 ) -> Deposit:
     deposit = Deposit(
         user=user,
+        currency=currency,
         amount=amount,
+        credited_amount=(credited_amount or amount) if completed else None,
         hash=rstr("mock_hash"),
         ton_transaction=None,
         status=DepositStatus.completed if completed else DepositStatus.pending,
@@ -433,6 +437,7 @@ async def test_log_daily_stats_right_text(
             new_users_count=0,
             deposits_count=0,
             deposits_amount=0,
+            ton_deposits_amount=0,
             deposit_requests_count=0,
             users_total_count=2,
         ),
@@ -461,6 +466,7 @@ async def test_log_empty_text(
             new_users_count=0,
             deposits_count=0,
             deposits_amount=0,
+            ton_deposits_amount=0,
             deposit_requests_count=0,
             users_total_count=0,
         ),
@@ -503,6 +509,7 @@ async def test_log_right_unique_users_and_total_balance(
             new_users_count=0,
             deposits_count=0,
             deposits_amount=0,
+            ton_deposits_amount=0,
             deposit_requests_count=0,
             users_total_count=3,
         ),
@@ -536,6 +543,7 @@ async def test_log_right_new_users(
             new_users_count=3,
             deposits_count=0,
             deposits_amount=0,
+            ton_deposits_amount=0,
             deposit_requests_count=0,
             users_total_count=3,
         ),
@@ -570,6 +578,14 @@ async def test_log_right_new_deposits(
         created_at=yesterday_dt,
         completed=False,
     )
+    await create_deposit(
+        save_fixture,
+        user=users[2],
+        amount=2,
+        created_at=yesterday_dt,
+        currency=Currency.ton,
+        credited_amount=2.5,
+    )
 
     for user in users:
         await save_fixture(user)
@@ -586,9 +602,10 @@ async def test_log_right_new_deposits(
             transactions_count=0,
             transactions_unique_users=0,
             new_users_count=3,
-            deposits_count=2,
-            deposits_amount=8.25,
-            deposit_requests_count=3,
+            deposits_count=3,
+            deposits_amount=10.75,
+            ton_deposits_amount=2,
+            deposit_requests_count=4,
             users_total_count=3,
         ),
         with_notification=False,

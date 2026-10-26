@@ -9,7 +9,7 @@ from pytonapi.rest.models import Message as TonAPIMessage
 from pytonapi.rest.models import Transaction as TonAPITransaction
 from ton_core import Address, to_nano
 
-from src.enums import TransactionReason
+from src.enums import Currency, TransactionReason
 from src.kit.ton_connect import TonConnectMessage, TonConnectTransaction
 from src.kit.utils import utc_now
 from src.models import ApiToken, TonTransaction, Transaction, User
@@ -82,6 +82,7 @@ def create_tonapi_transaction_mock(
     out_msgs: list = [],
     comment: str | None = None,
     body_op_name: str | None = None,
+    raw_body: str | None = None,
 ) -> MagicMock:
     if comment and in_msg_type != "in_msg":
         raise RuntimeError("Somethin weird with comment and in_msg")
@@ -90,6 +91,10 @@ def create_tonapi_transaction_mock(
     in_msg.msg_type = in_msg_type
     in_msg.value = value
     in_msg.destination = None
+    in_msg.decoded_op_name = None
+    in_msg.decoded_body = None
+    in_msg.op_code = None
+    in_msg.raw_body = raw_body
 
     if comment is not None:
         in_msg.decoded_body = {"text": comment}
@@ -163,10 +168,12 @@ async def create_transaction(
     stars_amount: int | None = None,
     premium_months: int | None = None,
     recipient_username: str | None = None,
+    currency: Currency = Currency.usdt,
 ) -> Transaction:
     recipient_username = recipient_username if recipient_username else rstr("username")
     frag_trans = Transaction(
         user=user,
+        currency=currency,
         recipient=rstr("recipient"),
         recipient_username=recipient_username,
         amount=amount if amount is not None else random.randint(1, 250) / 100,

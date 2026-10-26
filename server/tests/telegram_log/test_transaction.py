@@ -1,9 +1,9 @@
 import pytest
 from pytest_mock import MockerFixture
-from ton_core import to_amount
 
 from src.bot import custom_emoji
 from src.config import settings
+from src.fee import fee_calculator
 from src.models import User
 from src.telegram_log.tasks import admin_telegram_notification_send
 from src.telegram_log.transaction import (
@@ -35,9 +35,7 @@ async def test_enqueue_transaction_admin_log_task_right_data(
 
     enqueue_transaction_admin_log_task(transaction)
 
-    fee_amount = transaction.amount - float(
-        to_amount(transaction.ton_transaction.nano_amount)
-    )
+    fee_amount = transaction.amount - fee_calculator.approx_before_fees(5.28)
 
     text = ADMIN_TELEGRAM_TRANSACTION_TEXT.format(
         head_emoji=custom_emoji.TELEGRAM_STAR_ANIMATED.html,

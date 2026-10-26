@@ -1,5 +1,9 @@
 from datetime import datetime
+from typing import Annotated
 
+from pydantic import Field
+
+from src.enums import Currency
 from src.kit.schemas import Schema
 from src.models.deposits import DepositStatus
 from src.ton_transaction.schemas import TonTransaction
@@ -17,8 +21,32 @@ class DepositTonMemoResponse(Schema):
     memo: str
 
 
-class BaseDeposit(Schema):
+class DepositUsdtRequestMessage(Schema):
+    """
+    TonConnect message of a USDT jetton transfer. Send it to YOUR OWN
+    USDT jetton wallet address (of `jetton_master_address`), with `ton_amount`.
+    """
+
+    jetton_master_address: str
+    destination: Annotated[str, Field(description="FragAPI wallet address")]
+    amount: Annotated[str, Field(description="USDT amount in base units (6 decimals)")]
+    ton_amount: Annotated[str, Field(description="nano TON to attach for gas")]
+    payload: Annotated[str, Field(description="base64 jetton transfer body")]
+
+
+class DepositUsdtMemoResponse(Schema):
+    jetton_master_address: str
+    address: str
     amount: float
+    memo: str
+
+
+class BaseDeposit(Schema):
+    currency: Currency
+    amount: Annotated[float, Field(description="Amount in `currency`")]
+    credited_amount: Annotated[
+        float | None, Field(description="USDT that was added to the balance")
+    ]
     created_at: datetime
     status: DepositStatus
 

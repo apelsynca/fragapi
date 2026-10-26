@@ -25,3 +25,8 @@ class TelegramLogSender(StrEnum):
 class TransactionReason(StrEnum):
     premium = "premium"
     stars = "stars"
+
+
+class Currency(StrEnum):
+    ton = "ton"
+    usdt = "usdt"

@@ -3,6 +3,8 @@ from unittest.mock import MagicMock
 import pytest
 from pytest_mock import MockerFixture
 
+from src.bot import custom_emoji
+from src.enums import Currency
 from src.models import Deposit, User
 from src.telegram_log.deposit import (
     NEW_DEPOSIT_NOTIFICATION_TEXT,
@@ -25,7 +27,13 @@ async def test_enqueue_new_deposit_right_calls(
 ) -> None:
     user.balance = 10
 
-    deposit = Deposit(user=user, amount=5.1259, hash="MyHash1i-ek91_25")
+    deposit = Deposit(
+        user=user,
+        currency=Currency.usdt,
+        amount=5.1259,
+        credited_amount=5.1259,
+        hash="MyHash1i-ek91_25",
+    )
     await save_fixture(deposit)
     enqueue_new_deposit_admin_log_task(deposit=deposit)
 
@@ -37,7 +45,8 @@ async def test_enqueue_new_deposit_right_calls(
     enqueue_task_mock.assert_called_once_with(
         admin_telegram_notification_send,
         text=NEW_DEPOSIT_NOTIFICATION_TEXT.format(
-            amount=5.1259,
+            amount="5.13 USDT",
+            credited_amount=5.1259,
             user_field=expected_user_field,
             ref_hash="MyHash1i-ek91_25",
             ton_transaction_field="",
@@ -61,7 +70,12 @@ async def test_enqueue_new_deposit_with_ton_transaction_right_calls(
         hash="someTransaction0x0x0x0Hash5-125_asd9as2",
     )
     deposit = Deposit(
-        user=user, amount=300, hash="DiffieHash", ton_transaction=ton_transaction
+        user=user,
+        currency=Currency.ton,
+        amount=300,
+        credited_amount=375,
+        hash="DiffieHash",
+        ton_transaction=ton_transaction,
     )
     await save_fixture(deposit)
     enqueue_new_deposit_admin_log_task(deposit=deposit)
@@ -81,11 +95,12 @@ async def test_enqueue_new_deposit_with_ton_transaction_right_calls(
     enqueue_task_mock.assert_called_once_with(
         admin_telegram_notification_send,
         text=NEW_DEPOSIT_NOTIFICATION_TEXT.format(
-            amount=300,
+            amount=f"300.00 {custom_emoji.GRAM.html}",
+            credited_amount=375,
             user_field=expected_user_field,
             ref_hash="DiffieHash",
             ton_transaction_field=ton_trans_text,
-            prev_balance=-50,  # yeah, fine for now
+            prev_balance=-125,  # yeah, fine for now
             curr_balance=250,
         ),
         with_notification=True,
