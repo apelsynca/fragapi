@@ -1,3 +1,8 @@
+# Начало
+
+В этой статье я расскажу как можно автоматизировать Fragment, чтобы **получать пассивный доход** на перепродаже звезд и премиума.
+Многие зарабатывают на этом 50_000 RUB+ в месяц перепродовая на Starvell, FunPay, Playerok. А у тех у кого есть свои шопы в ТГ так еще больше...
+
 # Как автоматизировать покупку Telegram Stars и Premium через Fragment без передачи сид-фразы
 
 Допустим, покупатель заказал в вашем боте 50 звёзд для друга. Чтобы выполнить заказ, боту нужны имя получателя и количество звёзд. Открывать Fragment в браузере и подписывать каждую покупку вручную не придётся: бот отправляет запрос в FragAPI, а сервис проводит покупку через Fragment и списывает стоимость с вашего баланса в FragAPI.
@@ -6,21 +11,16 @@
 
 ## Сначала проверьте доступ и получателя
 
-Выпустите токен в [панели FragAPI](https://fragapi.com/dashboard/api-tokens) и пополните баланс сервиса в TON перед первой покупкой. Храните токен на сервере: с его помощью можно тратить средства с баланса. Для примеров ниже понадобятся Bash и curl. Введите токен в скрытом приглашении, а затем укажите Telegram-имя получателя без `@`:
+Выпустите токен в [панели FragAPI](https://fragapi.com/dashboard/api-tokens) и пополните баланс сервиса в TON перед первой покупкой. Храните токен на сервере: с его помощью можно тратить средства с баланса. Для примеров ниже понадобятся Bash и curl. Задайте токен в переменной окружения `FRAGAPI_TOKEN`, а вместо `USERNAME` укажите Telegram-имя получателя без `@`:
 
 ```bash
-read -rsp 'Токен FragAPI: ' FRAGAPI_TOKEN; printf '\n'
-read -rp 'Имя получателя без @: ' recipient
-api=https://api.fragapi.com/v1
-auth="Authorization: Bearer $FRAGAPI_TOKEN"
-
-curl --fail-with-body -sS -H "$auth" "$api/users/me"
+curl --fail-with-body -sS -H "Authorization: Bearer $FRAGAPI_TOKEN" "https://api.fragapi.com/v1/users/me"
 ```
 
 Этот запрос показывает ваш аккаунт и баланс, но ничего не покупает. Теперь проверьте адресата. Для звёзд запрос выглядит так; для подписки замените `stars` на `premium`:
 
 ```bash
-curl --fail-with-body -sS -H "$auth" "$api/stars/recipient/$recipient"
+curl --fail-with-body -sS -H "Authorization: Bearer $FRAGAPI_TOKEN" "https://api.fragapi.com/stars/recipient/synca"
 ```
 
 Покажите покупателю введённое имя пользователя и поле `name` из ответа до подтверждения заказа. Так опечатку можно заметить, пока деньги ещё не списаны. Если проверка не удалась, не переходите к оплате.
@@ -32,15 +32,15 @@ curl --fail-with-body -sS -H "$auth" "$api/stars/recipient/$recipient"
 **50 Telegram Stars.** В поле `quantity` передаётся количество звёзд, а не сумма в TON. Минимум для одной покупки составляет 50 звёзд.
 
 ```bash
-curl --fail-with-body -sS -H "$auth" -H 'Content-Type: application/json' \
-  -d "{\"username\":\"$recipient\",\"quantity\":50}" "$api/stars/buy"
+curl --fail-with-body -sS -H "Authorization: Bearer $FRAGAPI_TOKEN" -H 'Content-Type: application/json' \
+  -d "{\"username\":\"synca\",\"quantity\":50}" "https://api.fragapi.com/stars/buy"
 ```
 
 **Telegram Premium на три месяца.** Меняются путь и поле заказа: вместо `quantity` передайте `months`. Доступные сроки: 3, 6 и 12 месяцев.
 
 ```bash
-curl --fail-with-body -sS -H "$auth" -H 'Content-Type: application/json' \
-  -d "{\"username\":\"$recipient\",\"months\":3}" "$api/premium/buy"
+curl --fail-with-body -sS -H "Authorization: Bearer $FRAGAPI_TOKEN" -H 'Content-Type: application/json' \
+  -d "{\"username\":\"$recipient\",\"months\":3}" "https://api.fragapi.com/premium/buy"
 ```
 
 ## Как не оплатить заказ дважды
@@ -48,3 +48,7 @@ curl --fail-with-body -sS -H "$auth" -H 'Content-Type: application/json' \
 В боте привяжите покупку к номеру заказа. До вызова API атомарно переведите заказ из «подтверждён» в «отправляется». Только обработчик, которому удалось сменить статус, отправляет запрос: второе нажатие кнопки не должно запускать ещё одну покупку.
 
 При успешном ответе сохраните рядом с номером заказа `transaction_id` (идентификатор операции в FragAPI), `message_hash` (хеш сообщения в сети TON) и `amount` (сколько списано с баланса). Если соединение оборвалось после отправки запроса, отсутствие ответа не означает, что покупки не было. Оставьте заказ на сверке и проверьте историю операций в панели FragAPI, прежде чем решать, нужен ли повтор.
+
+---
+
+И далее уже можете перенести curl в python либо сделать `pip install fragapi`
