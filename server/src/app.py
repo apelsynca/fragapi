@@ -5,7 +5,6 @@ from typing import TypedDict
 import structlog
 from aiogram import Bot
 from fastapi import FastAPI
-from fastapi.responses import RedirectResponse
 from fastapi.routing import APIRoute
 
 from src import rate_limit
@@ -35,6 +34,7 @@ from src.middlewares import (
 from src.openapi import OPENAPI_PARAMETERS, APITag, set_openapi_generator
 from src.postgres import AsyncSessionMiddleware, create_async_engine
 from src.redis import Redis, create_redis
+from src.root.endpoints import router as root_router
 from src.wallet.ton import create_wallet
 from src.wallet.ton import toncenter as toncenter_client
 from src.worker import broker
@@ -111,10 +111,7 @@ def create_app() -> FastAPI:
 
     add_exception_handlers(app)
 
-    @app.api_route("/", methods=["GET", "HEAD"], include_in_schema=False)
-    async def redirect_to_client() -> RedirectResponse:
-        return RedirectResponse(settings.PANEL_URL, status_code=302)
-
+    app.include_router(root_router)
     app.include_router(router)
     app.include_router(health_router)
     app.include_router(bot_router)
