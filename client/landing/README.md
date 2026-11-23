@@ -15,12 +15,11 @@ Links use the same optional `VITE_BOT_USERNAME`, `VITE_REPOSITORY_URL`,
 `VITE_DOCS_URL`, `VITE_TELEGRAM_CHAT_URL`, and `VITE_TELEGRAM_CHANNEL_URL`
 variables as the web app.
 
-Live totals refresh every 30 seconds from
-`${VITE_API_URL}/stats/totals`; the default API base is
-`https://api.fragapi.com/v1`. The API must allow the landing's origin through
-CORS, or `VITE_API_URL` must point to a same-origin proxy. The current production
-API does not return CORS headers. Until configured, the counters show `—`;
-failed refreshes retain the last known totals.
+Live totals refresh every 30 seconds from `${VITE_API_URL}/stats/totals`.
+The default API base is `https://api.fragapi.com/v1`. The public totals
+endpoint allows cross-origin reads, including from the local Vite server.
+The counters show `—` until the first successful fetch and retain the last
+known totals if a refresh fails.
 
 Signup buttons preserve UTM parameters and external referrer hostnames through
 Telegram login. Share a link such as

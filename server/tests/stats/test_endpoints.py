@@ -33,9 +33,12 @@ async def create_purchase(
 async def test_totals_are_public_and_zero_without_purchases(
     client: AsyncClient,
 ) -> None:
-    response = await client.get("/v1/stats/totals")
+    response = await client.get(
+        "/v1/stats/totals", headers={"Origin": "https://fragapi.com"}
+    )
 
     assert response.status_code == 200
+    assert response.headers.get("access-control-allow-origin") == "*"
     assert response.json() == {"starsTotal": 0, "premiumMonthsTotal": 0}
 
 
