@@ -46,6 +46,9 @@ class Settings(BaseSettings):
     WALLET_MNEMONIC: list[str] = []
     WALLET_SEND_INTERVAL_SECONDS: float = Field(ge=0, default=10)
 
+    BACKOFFICE_USERNAME: str | None = None
+    BACKOFFICE_PASSWORD_HASH: str | None = Field(default=None, repr=False)
+
     # User session
     USER_SESSION_TTL: timedelta = timedelta(days=7)
     BOT_LOGIN_SESSION_TTL: timedelta = timedelta(minutes=15)

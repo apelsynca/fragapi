@@ -10,6 +10,7 @@ from fastapi.routing import APIRoute
 from src import rate_limit
 from src.api import router
 from src.auth.middlewares import AuthSubjectMiddleware
+from src.backoffice.app import create_backoffice_app
 from src.bot import create_bot
 from src.bot.endpoints import router as bot_router
 from src.bot.webhook import setup_webhook
@@ -115,6 +116,12 @@ def create_app() -> FastAPI:
     app.include_router(router)
     app.include_router(health_router)
     app.include_router(bot_router)
+
+    if (
+        settings.BACKOFFICE_USERNAME is not None
+        or settings.BACKOFFICE_PASSWORD_HASH is not None
+    ):
+        app.mount("/backoffice", create_backoffice_app(), name="backoffice")
 
     set_openapi_generator(app)
 

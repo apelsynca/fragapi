@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{% endblock %} · FragAPI</title>
+  <link rel="stylesheet" href="{{ url_for('backoffice:static', path='style.css').path }}">
+</head>
+<body>
+  <header><div class="wrap">
+    <div class="brand"><span class="mark" aria-hidden="true">F</span>FragAPI <span>Backoffice</span></div>
+    {% block actions %}{% endblock %}
+  </div></header>
+  <main class="wrap">{% block content %}{% endblock %}</main>
+</body>
+</html>

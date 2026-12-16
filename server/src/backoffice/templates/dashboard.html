@@ -1,0 +1,32 @@
+{% extends 'base.html' %}
+{% block title %}Overview{% endblock %}
+{% block actions %}
+<form action="{{ url_for('backoffice:logout').path }}" method="post">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <button>Sign out</button>
+</form>
+{% endblock %}
+{% macro metric(label, number, unit='') %}
+  <div class="panel"><dt>{{ label }}</dt><dd>{{ number }}{% if unit %} <small>{{ unit }}</small>{% endif %}</dd></div>
+{% endmacro %}
+{% block content %}
+  <h1>Overview</h1>
+  <p>As of {{ stats.as_of.strftime('%d %b %Y, %H:%M:%S UTC') }}</p>
+  <div class="grid">
+    <section>
+      <h2>Today (UTC)</h2>
+      <dl>
+        {{ metric('Volume today', '{:,.2f}'.format(stats.today_volume), 'TON') }}
+        {{ metric('New users today', '{:,}'.format(stats.new_users)) }}
+      </dl>
+    </section>
+    <section>
+      <h2>All time</h2>
+      <dl>
+        {{ metric('All-time volume', '{:,.2f}'.format(stats.total_volume), 'TON') }}
+        {{ metric('Total users', '{:,}'.format(stats.total_users)) }}
+      </dl>
+    </section>
+  </div>
+  <p>Volume includes fees and all purchases created, even if not yet sent.</p>
+{% endblock %}

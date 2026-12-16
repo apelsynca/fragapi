@@ -1,0 +1,115 @@
+import secrets
+from pathlib import Path
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, FastAPI, Form, Request, Response
+from fastapi.responses import PlainTextResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+from redis.exceptions import RedisError
+from starlette.middleware.base import RequestResponseEndpoint
+
+from src.backoffice import auth
+from src.backoffice.stats import get_snapshot
+from src.postgres import AsyncSession, get_db_session
+
+ROOT = Path(__file__).parent
+templates = Jinja2Templates(directory=ROOT / "templates")
+protected = APIRouter(dependencies=[Depends(auth.require_admin)])
+
+
+def redirect(request: Request, route: str) -> RedirectResponse:
+    return RedirectResponse(
+        request.url_for(f"backoffice:{route}").path, status_code=303
+    )
+
+
+async def login(request: Request, redis: auth.Store) -> Response:
+    if await auth.session_csrf(request, redis, admin=True):
+        return redirect(request, "dashboard")
+    csrf = secrets.token_urlsafe(32)
+    response = templates.TemplateResponse(request, "login.html", {"csrf": csrf})
+    await auth.new_session(request, response, redis, csrf, admin=False)
+    return response
+
+
+async def sign_in(
+    request: Request,
+    redis: auth.Store,
+    username: Annotated[str, Form()] = "",
+    password: Annotated[str, Form()] = "",
+    csrf: Annotated[str, Form()] = "",
+) -> Response:
+    auth.check_csrf(await auth.session_csrf(request, redis, admin=False), csrf)
+    if not await auth.check_credentials(request, redis, username, password):
+        return templates.TemplateResponse(
+            request,
+            "login.html",
+            {"csrf": csrf, "error": "Invalid username or password."},
+            status_code=401,
+        )
+    await redis.delete(
+        auth.session_key(request, request.cookies[auth.COOKIE], admin=False)
+    )
+    response = redirect(request, "dashboard")
+    await auth.new_session(
+        request, response, redis, secrets.token_urlsafe(32), admin=True
+    )
+    return response
+
+
+@protected.get("/")
+async def dashboard(
+    request: Request,
+    csrf: Annotated[str, Depends(auth.require_admin)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> Response:
+    return templates.TemplateResponse(
+        request, "dashboard.html", {"csrf": csrf, "stats": await get_snapshot(session)}
+    )
+
+
+@protected.post("/logout")
+async def logout(
+    request: Request,
+    redis: auth.Store,
+    expected: Annotated[str, Depends(auth.require_admin)],
+    csrf: Annotated[str, Form()] = "",
+) -> Response:
+    auth.check_csrf(expected, csrf)
+    await redis.delete(
+        auth.session_key(request, request.cookies[auth.COOKIE], admin=True)
+    )
+    response = redirect(request, "login")
+    response.delete_cookie(
+        auth.COOKIE, path=request.url_for("backoffice:dashboard").path
+    )
+    return response
+
+
+async def security_headers(
+    request: Request, call_next: RequestResponseEndpoint
+) -> Response:
+    response = await call_next(request)
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'; script-src 'none'"
+    )
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    return response
+
+
+async def unavailable(request: Request, exc: Exception) -> Response:
+    return PlainTextResponse("Backoffice temporarily unavailable.", status_code=503)
+
+
+def create_backoffice_app() -> FastAPI:
+    app = FastAPI(openapi_url=None, docs_url=None, redoc_url=None)
+    app.state.credential_version = auth.credential_version()
+    app.middleware("http")(security_headers)
+    app.add_exception_handler(RedisError, unavailable)
+    app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
+    app.get("/login")(login)
+    app.post("/login")(sign_in)
+    app.include_router(protected)
+    return app

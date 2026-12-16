@@ -31,6 +31,9 @@ dependencies = [
   "taskiq-aio-pika>=0.6.0",
   "logtide-sdk[fastapi]>=0.10",
   "aiogram>=3.30.0",
+  "jinja2>=3.1.6",
+  "python-multipart>=0.0.34",
+  "argon2-cffi>=25.1.0",
 ]
 
 [dependency-groups]
