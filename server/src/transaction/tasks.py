@@ -366,14 +366,34 @@ async def transactions_log_daily_stats(
 
     total_balance = await session.scalar(select(func.sum(User.balance))) or 0
 
+    is_yesterday = func.date(Transaction.created_at) == yesterday_date
     trans_stmt = select(
         func.coalesce(func.sum(Transaction.amount), 0),
         func.count(Transaction.id),
         func.count(func.distinct(Transaction.user_id)),
-    ).where(func.date(Transaction.created_at) == yesterday_date)
+    ).where(is_yesterday)
 
     t_row = await session.execute(trans_stmt)
     volume_amount, should_be_count, transactions_unique_users = t_row.one()
+
+    client_volume = func.sum(Transaction.amount).label("volume")
+    top_clients = (
+        select(Transaction.user_id, client_volume)
+        .where(is_yesterday)
+        .group_by(Transaction.user_id)
+        .order_by(client_volume.desc(), Transaction.user_id)
+        .limit(3)
+        .subquery()
+    )
+    clients = await session.execute(
+        select(User, top_clients.c.volume)
+        .join(top_clients, User.id == top_clients.c.user_id)
+        .order_by(top_clients.c.volume.desc(), User.id)
+    )
+    ranking = [
+        f"{rank}. {user.html_telegram_link} — <b>{volume:.2f} {custom_emoji.GRAM.html}</b>"
+        for rank, (user, volume) in enumerate(clients, start=1)
+    ]
 
     new_users = (
         await session.scalar(
@@ -413,6 +433,9 @@ async def transactions_log_daily_stats(
             deposits_amount=deposits_amount,
             users_total_count=users_total_count,
             deposit_requests_count=deposit_requests_count,
+        )
+        + (
+            "\n\n<b>Top clients by volume</b>\n" + "\n".join(ranking) if ranking else ""
         ),
         with_notification=False,
     )

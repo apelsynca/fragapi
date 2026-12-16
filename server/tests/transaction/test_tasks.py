@@ -19,6 +19,7 @@ from ton_core import (
 )
 from tonutils.contracts import WalletV5R1
 
+from src.bot import custom_emoji
 from src.enums import TransactionReason
 from src.exceptions import BadRequest, FragRequestValidationError, ResourceNotFound
 from src.fee import fee_calculator
@@ -414,13 +415,13 @@ async def test_log_daily_stats_right_text(
 
     await create_transaction_with_ton_transaction(save_fixture, user, amount=5.25)
     await create_transaction_with_ton_transaction(
-        save_fixture, user, amount=5.25, created_at=yesterday_dt
+        save_fixture, user, amount=2.50, created_at=yesterday_dt
     )
     await create_transaction_with_ton_transaction(
         save_fixture,
         user_second,
-        amount=2.50,
-        created_at=yesterday_dt - timedelta(minutes=52),
+        amount=5.25,
+        created_at=yesterday_dt + timedelta(minutes=52),
     )
     await create_transaction_with_ton_transaction(
         save_fixture,
@@ -445,7 +446,10 @@ async def test_log_daily_stats_right_text(
             deposits_amount=0,
             deposit_requests_count=0,
             users_total_count=2,
-        ),
+        )
+        + "\n\n<b>Top clients by volume</b>\n"
+        + f"1. {user_second.html_telegram_link} — <b>5.25 {custom_emoji.GRAM.html}</b>\n"
+        + f"2. {user.html_telegram_link} — <b>2.50 {custom_emoji.GRAM.html}</b>",
         with_notification=False,
     )
 
@@ -488,6 +492,7 @@ async def test_log_right_unique_users_and_total_balance(
         await create_user(save_fixture, balance=3),
         await create_user(save_fixture, balance=1.07),
         await create_user(save_fixture, balance=1.05),
+        await create_user(save_fixture),
     ]
 
     for user in users:
@@ -514,7 +519,12 @@ async def test_log_right_unique_users_and_total_balance(
             deposits_count=0,
             deposits_amount=0,
             deposit_requests_count=0,
-            users_total_count=3,
+            users_total_count=users_count,
+        )
+        + "\n\n<b>Top clients by volume</b>\n"
+        + "\n".join(
+            f"{rank}. {client.html_telegram_link} — <b>8.00 {custom_emoji.GRAM.html}</b>"
+            for rank, client in enumerate(sorted(users, key=lambda u: u.id)[:3], 1)
         ),
         with_notification=False,
     )
