@@ -2,7 +2,7 @@ import secrets
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, FastAPI, Form, Request, Response
+from fastapi import APIRouter, Depends, FastAPI, Form, Query, Request, Response
 from fastapi.responses import PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -10,7 +10,7 @@ from redis.exceptions import RedisError
 from starlette.middleware.base import RequestResponseEndpoint
 
 from src.backoffice import auth
-from src.backoffice.stats import get_snapshot
+from src.backoffice.stats import PAGE_SIZE, Period, get_snapshot, rank_users
 from src.postgres import AsyncSession, get_db_session
 
 ROOT = Path(__file__).parent
@@ -63,9 +63,22 @@ async def dashboard(
     request: Request,
     csrf: Annotated[str, Depends(auth.require_admin)],
     session: Annotated[AsyncSession, Depends(get_db_session)],
+    period: Period = "all",
+    page: Annotated[int, Query(ge=1, le=100000000)] = 1,
 ) -> Response:
+    stats = await get_snapshot(session)
+    leaders = await rank_users(session, stats, period, page)
     return templates.TemplateResponse(
-        request, "dashboard.html", {"csrf": csrf, "stats": await get_snapshot(session)}
+        request,
+        "dashboard.html",
+        {
+            "csrf": csrf,
+            "stats": stats,
+            "period": period,
+            "page": page,
+            "leaders": leaders[:PAGE_SIZE],
+            "has_next": len(leaders) > PAGE_SIZE,
+        },
     )
 
 

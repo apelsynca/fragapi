@@ -29,4 +29,42 @@
     </section>
   </div>
   <p>Volume includes fees and all purchases created, even if not yet sent.</p>
+  <section class="ranking" id="users" aria-labelledby="ranking-title">
+    <div class="ranking-header">
+      <h2 id="ranking-title">Users by volume</h2>
+      <nav aria-label="Ranking period">
+        {% for key, label in [('today', 'Today (UTC)'), ('all', 'All time')] %}
+          <a href="?period={{ key }}#users" {% if period == key %}aria-current="page"{% endif %}>{{ label }}</a>
+        {% endfor %}
+      </nav>
+    </div>
+    <div class="panel table-wrap">
+      <table aria-labelledby="ranking-title">
+        <thead><tr><th>#</th><th>User</th><th>Transactions</th><th aria-sort="descending">Volume (TON) ↓</th><th>Share</th></tr></thead>
+        <tbody>
+          {% for row in leaders %}
+            <tr>
+              <td>{{ row.rank }}</td>
+              <th scope="row">
+                <a href="{% if row.user.username %}https://t.me/{{ row.user.username|urlencode }}{% else %}tg://user?id={{ row.user.id }}{% endif %}" target="_blank" rel="noopener noreferrer">{{ row.user.full_name }}</a>
+                <small>{% if row.user.username %}@{{ row.user.username }}{% else %}ID {{ row.user.id }}{% endif %}</small>
+              </th>
+              <td>{{ '{:,}'.format(row.transactions) }}</td>
+              <td><strong>{{ '{:,.2f}'.format(row.volume) }}</strong></td>
+              <td>{{ '%.2f'|format(row.share) }}%</td>
+            </tr>
+          {% else %}
+            <tr><td colspan="5">{{ 'No more users.' if page > 1 else 'No transactions in this period.' }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if page > 1 or has_next %}
+      <nav class="pagination" aria-label="Ranking pages">
+        {% if page > 1 %}<a href="?period={{ period }}&amp;page={{ page - 1 }}#users">Previous</a>{% endif %}
+        Page {{ page }}
+        {% if has_next %}<a href="?period={{ period }}&amp;page={{ page + 1 }}#users">Next</a>{% endif %}
+      </nav>
+    {% endif %}
+  </section>
 {% endblock %}

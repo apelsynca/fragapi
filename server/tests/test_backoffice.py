@@ -211,3 +211,49 @@ async def test_production_mount_and_rotation(
         transport=mounted(), base_url="https://test", cookies={COOKIE: token}
     ) as client:
         assert (await client.get(BASE)).status_code == 303
+
+
+@freeze_time("2026-03-10 12:00:00")
+@pytest.mark.asyncio
+async def test_user_rankings(
+    office: httpx.AsyncClient,
+    save_fixture: SaveFixture,
+    session: AsyncSession,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from src.backoffice import app, stats
+
+    monkeypatch.setattr(app, "PAGE_SIZE", 2)
+    monkeypatch.setattr(stats, "PAGE_SIZE", 2)
+    users = [
+        User(first_name="Alice", username="alice"),
+        User(first_name="Bob"),
+        User(first_name="Carol"),
+    ]
+    for user in users:
+        await save_fixture(user)
+    for index, amount, days in [(0, 3, 0), (0, 3, 0), (1, 4, 0), (2, 10, 1)]:
+        purchase = await create_transaction(
+            save_fixture,
+            users[index],
+            await create_ton_transaction(save_fixture),
+            amount=amount,
+        )
+        purchase.created_at = utc_now() - timedelta(days=days)
+    await session.flush()
+    await sign_in(office)
+    first = (await office.get(BASE)).text
+    assert first.index("Carol") < first.index("Alice")
+    assert "Bob" not in first
+    assert "Next" in first
+    assert "30.00%" in first
+    assert "https://t.me/alice" in first
+    second = (await office.get(BASE + "?page=2")).text
+    assert "Bob" in second
+    assert "Next" not in second
+    assert f"tg://user?id={users[1].id}" in second
+    today = (await office.get(BASE + "?period=today")).text
+    assert today.index("Alice") < today.index("Bob")
+    assert "Carol" not in today
+    assert "60.00%" in today
+    assert "<strong>6.00</strong>" in today

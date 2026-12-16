@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from typing import Literal
 
 from sqlalchemy import func, select
 
@@ -46,3 +47,50 @@ async def get_snapshot(session: AsyncSession) -> Snapshot:
         )
     ).one()
     return Snapshot(now, today_volume, total_volume, new_users, total_users)
+
+
+Period = Literal["all", "today"]
+PAGE_SIZE = 20
+
+
+@dataclass(frozen=True)
+class UserVolume:
+    rank: int
+    user: User
+    transactions: int
+    volume: float
+    share: float
+
+
+async def rank_users(
+    session: AsyncSession, stats: Snapshot, period: Period, page: int
+) -> list[UserVolume]:
+    """Fetch one extra row to detect the next page without a separate count."""
+    offset = (page - 1) * PAGE_SIZE
+    total = stats.total_volume
+    volume = func.sum(Transaction.amount).label("volume")
+    grouped = select(
+        Transaction.user_id, func.count().label("purchases"), volume
+    ).group_by(Transaction.user_id)
+    if period == "today":
+        start = stats.as_of.replace(hour=0, minute=0, second=0, microsecond=0)
+        grouped = grouped.where(
+            Transaction.created_at >= start,
+            Transaction.created_at < start + timedelta(days=1),
+        )
+        total = stats.today_volume
+    leaders = (
+        grouped.order_by(volume.desc(), Transaction.user_id)
+        .offset(offset)
+        .limit(PAGE_SIZE + 1)
+        .subquery()
+    )
+    rows = await session.execute(
+        select(User, leaders.c.purchases, leaders.c.volume)
+        .join(leaders, User.id == leaders.c.user_id)
+        .order_by(leaders.c.volume.desc(), User.id)
+    )
+    return [
+        UserVolume(rank, user, count, amount, 100 * amount / total if total else 0)
+        for rank, (user, count, amount) in enumerate(rows, start=offset + 1)
+    ]
