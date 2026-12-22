@@ -3,7 +3,7 @@
     <h2 id="activity-title">Daily activity</h2>
     <nav aria-label="Activity range">
       {% for range in ['7', '30', '90'] %}
-        <a href="?days={{ range }}&amp;period={{ period }}&amp;page={{ page }}#activity" {% if days == range %}aria-current="page"{% endif %}>{{ range }}D</a>
+        <a href="?days={{ range }}&amp;period={{ period }}&amp;page={{ page }}#activity" {% if days == range %}aria-current="page"{% endif %}>{{ range }} days</a>
       {% endfor %}
     </nav>
   </div>
@@ -19,7 +19,7 @@
     <div class="plot" hidden>
       <canvas id="daily-chart" role="img" aria-label="Daily deposits and purchase volume in TON. Values in the table below." data-activity='{{ activity|tojson }}'></canvas>
     </div>
-    <p>UTC · Today is partial. Completed deposits are counted on their creation date.</p>
+    <p>Today’s figures are partial (UTC). Completed deposits count toward the day they were created.</p>
     <details>
       <summary>Daily values</summary>
       <div class="table-wrap">

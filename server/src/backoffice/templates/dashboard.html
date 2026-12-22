@@ -7,38 +7,34 @@
 </form>
 {% endblock %}
 {% macro metric(label, number, unit='') %}
-  <div class="panel"><dt>{{ label }}</dt><dd>{{ number }}{% if unit %} <small>{{ unit }}</small>{% endif %}</dd></div>
+  <div><dt>{{ label }}</dt><dd>{{ number }}{% if unit %} <small>{{ unit }}</small>{% endif %}</dd></div>
 {% endmacro %}
 {% block content %}
-  <h1>Overview</h1>
-  <p>As of {{ stats.as_of.strftime('%d %b %Y, %H:%M:%S UTC') }}</p>
-  <div class="grid">
-    <section>
-      <h2>Today (UTC)</h2>
-      <dl>
-        {{ metric('Volume today', '{:,.2f}'.format(stats.today_volume), 'TON') }}
-        {{ metric('Deposits today', '{:,.2f}'.format(stats.today_deposits), 'TON') }}
-        {{ metric('New users today', '{:,}'.format(stats.new_users)) }}
-      </dl>
-    </section>
-    <section>
-      <h2>All time</h2>
-      <dl>
-        {{ metric('All-time volume', '{:,.2f}'.format(stats.total_volume), 'TON') }}
-        {{ metric('All-time deposits', '{:,.2f}'.format(stats.total_deposits), 'TON') }}
-        {{ metric('Total users', '{:,}'.format(stats.total_users)) }}
-      </dl>
-    </section>
+  <div class="overview-heading">
+    <h1>Overview</h1>
+    <p>As of {{ stats.as_of.strftime('%d %b %Y, %H:%M:%S UTC') }}</p>
   </div>
-  <p>Volume includes fees and all purchases created, even if not yet sent.</p>
-  <dl>{{ metric('Total balance', '{:,.2f}'.format(stats.total_balance), 'TON') }}</dl>
+  <div class="overview">
+    <dl class="panel metrics">
+      {{ metric('Volume today', '{:,.2f}'.format(stats.today_volume), 'TON') }}
+      {{ metric('Deposits today', '{:,.2f}'.format(stats.today_deposits), 'TON') }}
+      {{ metric('New users today', '{:,}'.format(stats.new_users)) }}
+      {{ metric('All-time volume', '{:,.2f}'.format(stats.total_volume), 'TON') }}
+      {{ metric('All-time deposits', '{:,.2f}'.format(stats.total_deposits), 'TON') }}
+      {{ metric('Total users', '{:,}'.format(stats.total_users)) }}
+    </dl>
+    <dl class="panel balance">
+      {{ metric('Total balance', '{:,.2f}'.format(stats.total_balance), 'TON') }}
+    </dl>
+  </div>
+  <p>Volume includes fees and purchases not yet sent. Each day starts at 00:00 UTC.</p>
   {% include 'activity.html' %}
   {% set balances = period == 'balance' %}
   <section class="ranking" id="users" aria-labelledby="ranking-title">
     <div class="ranking-header">
       <h2 id="ranking-title">Users by {{ 'balance' if balances else 'volume' }}</h2>
       <nav aria-label="User ranking">
-        {% for key, label in [('today', 'Volume today (UTC)'), ('all', 'All-time volume'), ('balance', 'Balances')] %}
+        {% for key, label in [('today', 'Today (UTC)'), ('all', 'All time'), ('balance', 'Balances')] %}
           <a href="?days={{ days }}&amp;period={{ key }}#users" {% if period == key %}aria-current="page"{% endif %}>{{ label }}</a>
         {% endfor %}
       </nav>
@@ -72,7 +68,7 @@
               {% endif %}
             </tr>
           {% else %}
-            <tr><td colspan="{{ 3 if balances else 5 }}">{{ 'No more users.' if page > 1 else 'No users.' if balances else 'No transactions in this period.' }}</td></tr>
+            <tr><td colspan="{{ 3 if balances else 5 }}">{{ 'No more users' if page > 1 else 'No users' if balances else 'No transactions in this period' }}</td></tr>
           {% endfor %}
         </tbody>
       </table>

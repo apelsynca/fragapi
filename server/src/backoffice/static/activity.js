@@ -2,9 +2,11 @@ const canvas = document.querySelector('#daily-chart');
 const days = JSON.parse(canvas.dataset.activity);
 const dateLabel = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 const amount = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const styles = getComputedStyle(canvas);
+const ticks = { color: styles.getPropertyValue('--muted'), font: { family: 'monospace' } };
 const series = [
-  { label: 'Deposits', key: 'deposits', count: 'deposit_count', color: '#4adea0' },
-  { label: 'Volume', key: 'volume', count: 'purchase_count', color: '#60a5fa' },
+  { label: 'Deposits', key: 'deposits', count: 'deposit_count', color: styles.getPropertyValue('--secondary').trim() },
+  { label: 'Volume', key: 'volume', count: 'purchase_count', color: styles.getPropertyValue('--accent').trim() },
 ];
 
 canvas.parentElement.hidden = false;
@@ -17,7 +19,9 @@ const chart = new Chart(canvas, {
       data: days.map(day => day[key]),
       borderColor: color,
       backgroundColor: color,
-      borderWidth: 2,
+      borderWidth: key === 'volume' ? 2.5 : 2,
+      borderDash: key === 'volume' ? [] : [5, 4],
+      cubicInterpolationMode: 'monotone',
       pointRadius: days.length === 7 ? 3 : 0,
       pointHoverRadius: 4,
     })),
@@ -27,8 +31,8 @@ const chart = new Chart(canvas, {
     animation: false,
     interaction: { mode: 'index', intersect: false },
     scales: {
-      x: { grid: { display: false }, ticks: { color: '#a1a1aa', maxRotation: 0, maxTicksLimit: 9 } },
-      y: { beginAtZero: true, grid: { color: '#2a2a30' }, ticks: { color: '#a1a1aa', maxTicksLimit: 6 } },
+      x: { grid: { display: false }, ticks: { ...ticks, maxRotation: 0, maxTicksLimit: 9 } },
+      y: { beginAtZero: true, grid: { color: styles.getPropertyValue('--border') }, ticks: { ...ticks, maxTicksLimit: 6 } },
     },
     plugins: {
       legend: { display: false },
