@@ -5,7 +5,8 @@ from typing import Literal
 from sqlalchemy import func, select
 
 from src.kit.utils import utc_now
-from src.models import Transaction, User
+from src.models import Deposit, Transaction, User
+from src.models.deposits import DepositStatus
 from src.postgres import AsyncSession
 
 
@@ -14,8 +15,11 @@ class Snapshot:
     as_of: datetime
     today_volume: float
     total_volume: float
+    today_deposits: float
+    total_deposits: float
     new_users: int
     total_users: int
+    total_balance: float
 
 
 async def get_snapshot(session: AsyncSession) -> Snapshot:
@@ -23,50 +27,109 @@ async def get_snapshot(session: AsyncSession) -> Snapshot:
     start = now.replace(hour=0, minute=0, second=0, microsecond=0)
     end = start + timedelta(days=1)
 
-    # Match the daily admin report: include created purchases even if unsent.
-    volume = func.sum(Transaction.amount)
-    today_volume, total_volume = (
-        await session.execute(
-            select(
-                func.coalesce(
-                    volume.filter(
-                        Transaction.created_at >= start, Transaction.created_at < end
-                    ),
-                    0,
-                ),
-                func.coalesce(volume, 0),
-            )
-        )
-    ).one()
-    new_users, total_users = (
+    # Match the daily report: all created purchases, but only completed deposits.
+    async def totals(model: type[Transaction] | type[Deposit]) -> tuple[float, float]:
+        amount = func.sum(model.amount)
+        today = amount.filter(model.created_at >= start, model.created_at < end)
+        query = select(func.coalesce(today, 0), func.coalesce(amount, 0))
+        if model is Deposit:
+            query = query.where(Deposit.status == DepositStatus.completed)
+        current, total = (await session.execute(query)).one()
+        return current, total
+
+    today_volume, total_volume = await totals(Transaction)
+    today_deposits, total_deposits = await totals(Deposit)
+    new_users, total_users, total_balance = (
         await session.execute(
             select(
                 func.count().filter(User.created_at >= start, User.created_at < end),
                 func.count(),
+                func.coalesce(func.sum(User.balance), 0),
             ).select_from(User)
         )
     ).one()
-    return Snapshot(now, today_volume, total_volume, new_users, total_users)
+    return Snapshot(
+        now,
+        today_volume,
+        total_volume,
+        today_deposits,
+        total_deposits,
+        new_users,
+        total_users,
+        total_balance,
+    )
 
 
-Period = Literal["all", "today"]
+@dataclass(frozen=True)
+class DailyActivity:
+    date: str
+    deposits: float
+    deposit_count: int
+    volume: float
+    purchase_count: int
+
+
+async def daily_activity(
+    session: AsyncSession, as_of: datetime, days: int
+) -> list[DailyActivity]:
+    end = as_of.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)
+    start = end - timedelta(days=days)
+
+    async def grouped(model: type[Transaction] | type[Deposit]):
+        day = func.date(func.timezone("UTC", model.created_at))
+        query = (
+            select(day, func.sum(model.amount), func.count())
+            .where(model.created_at >= start, model.created_at < end)
+            .group_by(day)
+        )
+        if model is Deposit:
+            query = query.where(Deposit.status == DepositStatus.completed)
+        return {
+            key: (amount, count) for key, amount, count in await session.execute(query)
+        }
+
+    deposits = await grouped(Deposit)
+    purchases = await grouped(Transaction)
+    dates = (start.date() + timedelta(days=i) for i in range(days))
+    return [
+        DailyActivity(
+            day.isoformat(), *deposits.get(day, (0, 0)), *purchases.get(day, (0, 0))
+        )
+        for day in dates
+    ]
+
+
+Ranking = Literal["all", "today", "balance"]
 PAGE_SIZE = 20
 
 
 @dataclass(frozen=True)
-class UserVolume:
+class RankedUser:
     rank: int
     user: User
+
+
+@dataclass(frozen=True)
+class UserVolume(RankedUser):
     transactions: int
     volume: float
     share: float
 
 
 async def rank_users(
-    session: AsyncSession, stats: Snapshot, period: Period, page: int
-) -> list[UserVolume]:
+    session: AsyncSession, stats: Snapshot, period: Ranking, page: int
+) -> list[RankedUser]:
     """Fetch one extra row to detect the next page without a separate count."""
     offset = (page - 1) * PAGE_SIZE
+    if period == "balance":
+        users = await session.scalars(
+            select(User)
+            .order_by(User.balance.desc(), User.id)
+            .offset(offset)
+            .limit(PAGE_SIZE + 1)
+        )
+        return [RankedUser(rank, user) for rank, user in enumerate(users, offset + 1)]
+
     total = stats.total_volume
     volume = func.sum(Transaction.amount).label("volume")
     grouped = select(

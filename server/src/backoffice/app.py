@@ -1,8 +1,9 @@
 import secrets
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, FastAPI, Form, Query, Request, Response
+from fastapi.encoders import jsonable_encoder
 from fastapi.responses import PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -10,7 +11,13 @@ from redis.exceptions import RedisError
 from starlette.middleware.base import RequestResponseEndpoint
 
 from src.backoffice import auth
-from src.backoffice.stats import PAGE_SIZE, Period, get_snapshot, rank_users
+from src.backoffice.stats import (
+    PAGE_SIZE,
+    Ranking,
+    daily_activity,
+    get_snapshot,
+    rank_users,
+)
 from src.postgres import AsyncSession, get_db_session
 
 ROOT = Path(__file__).parent
@@ -63,10 +70,12 @@ async def dashboard(
     request: Request,
     csrf: Annotated[str, Depends(auth.require_admin)],
     session: Annotated[AsyncSession, Depends(get_db_session)],
-    period: Period = "all",
+    days: Literal["7", "30", "90"] = "30",
+    period: Ranking = "all",
     page: Annotated[int, Query(ge=1, le=100000000)] = 1,
 ) -> Response:
     stats = await get_snapshot(session)
+    activity = await daily_activity(session, stats.as_of, int(days))
     leaders = await rank_users(session, stats, period, page)
     return templates.TemplateResponse(
         request,
@@ -74,6 +83,8 @@ async def dashboard(
         {
             "csrf": csrf,
             "stats": stats,
+            "days": days,
+            "activity": jsonable_encoder(activity),
             "period": period,
             "page": page,
             "leaders": leaders[:PAGE_SIZE],
@@ -105,8 +116,9 @@ async def security_headers(
 ) -> Response:
     response = await call_next(request)
     response.headers["Cache-Control"] = "no-store"
+    scripts = "'self'" if request.scope.get("endpoint") is dashboard else "'none'"
     response.headers["Content-Security-Policy"] = (
-        "default-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'; script-src 'none'"
+        f"default-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'; script-src {scripts}"
     )
     response.headers["X-Content-Type-Options"] = "nosniff"
     return response

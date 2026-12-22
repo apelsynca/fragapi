@@ -17,6 +17,7 @@
       <h2>Today (UTC)</h2>
       <dl>
         {{ metric('Volume today', '{:,.2f}'.format(stats.today_volume), 'TON') }}
+        {{ metric('Deposits today', '{:,.2f}'.format(stats.today_deposits), 'TON') }}
         {{ metric('New users today', '{:,}'.format(stats.new_users)) }}
       </dl>
     </section>
@@ -24,23 +25,36 @@
       <h2>All time</h2>
       <dl>
         {{ metric('All-time volume', '{:,.2f}'.format(stats.total_volume), 'TON') }}
+        {{ metric('All-time deposits', '{:,.2f}'.format(stats.total_deposits), 'TON') }}
         {{ metric('Total users', '{:,}'.format(stats.total_users)) }}
       </dl>
     </section>
   </div>
   <p>Volume includes fees and all purchases created, even if not yet sent.</p>
+  <dl>{{ metric('Total balance', '{:,.2f}'.format(stats.total_balance), 'TON') }}</dl>
+  {% include 'activity.html' %}
+  {% set balances = period == 'balance' %}
   <section class="ranking" id="users" aria-labelledby="ranking-title">
     <div class="ranking-header">
-      <h2 id="ranking-title">Users by volume</h2>
-      <nav aria-label="Ranking period">
-        {% for key, label in [('today', 'Today (UTC)'), ('all', 'All time')] %}
-          <a href="?period={{ key }}#users" {% if period == key %}aria-current="page"{% endif %}>{{ label }}</a>
+      <h2 id="ranking-title">Users by {{ 'balance' if balances else 'volume' }}</h2>
+      <nav aria-label="User ranking">
+        {% for key, label in [('today', 'Volume today (UTC)'), ('all', 'All-time volume'), ('balance', 'Balances')] %}
+          <a href="?days={{ days }}&amp;period={{ key }}#users" {% if period == key %}aria-current="page"{% endif %}>{{ label }}</a>
         {% endfor %}
       </nav>
     </div>
     <div class="panel table-wrap">
       <table aria-labelledby="ranking-title">
-        <thead><tr><th>#</th><th>User</th><th>Transactions</th><th aria-sort="descending">Volume (TON) ↓</th><th>Share</th></tr></thead>
+        <thead>
+          <tr>
+            <th>#</th><th>User</th>
+            {% if balances %}
+              <th aria-sort="descending">Balance (TON) ↓</th>
+            {% else %}
+              <th>Transactions</th><th aria-sort="descending">Volume (TON) ↓</th><th>Share</th>
+            {% endif %}
+          </tr>
+        </thead>
         <tbody>
           {% for row in leaders %}
             <tr>
@@ -49,21 +63,25 @@
                 <a href="{% if row.user.username %}https://t.me/{{ row.user.username|urlencode }}{% else %}tg://user?id={{ row.user.id }}{% endif %}" target="_blank" rel="noopener noreferrer">{{ row.user.full_name }}</a>
                 <small>{% if row.user.username %}@{{ row.user.username }}{% else %}ID {{ row.user.id }}{% endif %}</small>
               </th>
-              <td>{{ '{:,}'.format(row.transactions) }}</td>
-              <td><strong>{{ '{:,.2f}'.format(row.volume) }}</strong></td>
-              <td>{{ '%.2f'|format(row.share) }}%</td>
+              {% if balances %}
+                <td><strong>{{ '{:,.2f}'.format(row.user.balance) }}</strong></td>
+              {% else %}
+                <td>{{ '{:,}'.format(row.transactions) }}</td>
+                <td><strong>{{ '{:,.2f}'.format(row.volume) }}</strong></td>
+                <td>{{ '%.2f'|format(row.share) }}%</td>
+              {% endif %}
             </tr>
           {% else %}
-            <tr><td colspan="5">{{ 'No more users.' if page > 1 else 'No transactions in this period.' }}</td></tr>
+            <tr><td colspan="{{ 3 if balances else 5 }}">{{ 'No more users.' if page > 1 else 'No users.' if balances else 'No transactions in this period.' }}</td></tr>
           {% endfor %}
         </tbody>
       </table>
     </div>
     {% if page > 1 or has_next %}
       <nav class="pagination" aria-label="Ranking pages">
-        {% if page > 1 %}<a href="?period={{ period }}&amp;page={{ page - 1 }}#users">Previous</a>{% endif %}
+        {% if page > 1 %}<a href="?days={{ days }}&amp;period={{ period }}&amp;page={{ page - 1 }}#users">Previous</a>{% endif %}
         Page {{ page }}
-        {% if has_next %}<a href="?period={{ period }}&amp;page={{ page + 1 }}#users">Next</a>{% endif %}
+        {% if has_next %}<a href="?days={{ days }}&amp;period={{ period }}&amp;page={{ page + 1 }}#users">Next</a>{% endif %}
       </nav>
     {% endif %}
   </section>

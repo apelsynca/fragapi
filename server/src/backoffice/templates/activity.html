@@ -1,0 +1,39 @@
+<section class="ranking" id="activity" aria-labelledby="activity-title">
+  <div class="ranking-header">
+    <h2 id="activity-title">Daily activity</h2>
+    <nav aria-label="Activity range">
+      {% for range in ['7', '30', '90'] %}
+        <a href="?days={{ range }}&amp;period={{ period }}&amp;page={{ page }}#activity" {% if days == range %}aria-current="page"{% endif %}>{{ range }}D</a>
+      {% endfor %}
+    </nav>
+  </div>
+  <div class="panel activity-panel">
+    <div class="series">
+      {% for key in ['deposits', 'volume'] %}
+        <button type="button" aria-pressed="true" aria-controls="daily-chart" disabled>
+          {{ key|capitalize }}
+          <strong>{{ '{:,.2f}'.format(activity|sum(attribute=key)) }} TON</strong>
+        </button>
+      {% endfor %}
+    </div>
+    <div class="plot" hidden>
+      <canvas id="daily-chart" role="img" aria-label="Daily deposits and purchase volume in TON. Values in the table below." data-activity='{{ activity|tojson }}'></canvas>
+    </div>
+    <p>UTC · Today is partial. Completed deposits are counted on their creation date.</p>
+    <details>
+      <summary>Daily values</summary>
+      <div class="table-wrap">
+        <table aria-label="Daily activity in UTC">
+          <thead><tr><th>Date</th><th>Deposits (TON)</th><th>Count</th><th>Volume (TON)</th><th>Purchases</th></tr></thead>
+          <tbody>
+            {% for row in activity|reverse %}
+              <tr><th scope="row">{{ row.date }}</th><td>{{ '{:,.2f}'.format(row.deposits) }}</td><td>{{ row.deposit_count }}</td><td>{{ '{:,.2f}'.format(row.volume) }}</td><td>{{ row.purchase_count }}</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </details>
+  </div>
+</section>
+<script defer src="{{ url_for('backoffice:static', path='vendor/chart.umd.min.js').path }}"></script>
+<script defer src="{{ url_for('backoffice:static', path='activity.js').path }}"></script>

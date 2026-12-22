@@ -63,3 +63,18 @@ th small { display: block; font-size: .8rem; margin: 0; }
 th a:hover { text-decoration: underline; }
 td[colspan] { text-align: center; padding: 2rem; }
 .pagination { justify-content: flex-end; margin-top: 1rem; }
+.series { display: flex; gap: 1.5rem; flex-wrap: wrap; }
+.series button { background: none; border: 0; padding: 0; text-align: left; color: var(--muted); }
+.series button::before { content: ''; display: inline-block; width: .75rem; height: .75rem; margin-right: .45rem; border-radius: 50%; background: #4adea0; }
+.series button + button::before { background: #60a5fa; }
+.series button[aria-pressed=false] { opacity: .6; text-decoration: line-through; }
+.series strong { display: block; color: var(--text); font-size: 1.12rem; font-variant-numeric: tabular-nums; }
+.plot { position: relative; height: clamp(240px, 32vw, 320px); margin: 1.5rem 0 1rem; }
+.activity-panel summary { cursor: pointer; margin-top: .75rem; font-size: .9rem; }
+.activity-panel th { text-align: right; min-width: auto; white-space: nowrap; }
+.activity-panel th:first-child { text-align: left; }
+@media (max-width: 660px) {
+  .activity-panel { padding: 1rem; }
+  .series { gap: .75rem; justify-content: space-between; }
+  .series strong { font-size: 1rem; }
+}
