@@ -51,21 +51,13 @@ def get_jetton_transfer(tc_msg: TonConnectMessage) -> JettonTransfer:
             ]
         )
 
-    # Both the charging API and the signing worker must approve the embedded
-    # recipient. The outer message is addressed to our own jetton wallet.
-    if not settings.FRAGMENT_USDT_RECIPIENTS:
-        raise FragError(
-            "Purchases unavailable: no approved recipients", status_code=503
-        )
+    # Fragment selects the recipient. Still validate gas and the excess return address.
     if (
         not 0 < tc_msg.amount <= to_nano(settings.FRAGMENT_MAX_GAS_TON)
         or not 0 < jetton_transfer.forward_amount < tc_msg.amount
-        or not any(
-            jetton_transfer.destination == Address(allowed)
-            for allowed in settings.FRAGMENT_USDT_RECIPIENTS
-        )
+        or not isinstance(jetton_transfer.destination, Address)
         or jetton_transfer.response_address
         not in (jetton_transfer.destination, Address(settings.TON_ADDRESS))
     ):
-        raise FragError("Unapproved purchase destination or gas", status_code=503)
+        raise FragError("Invalid purchase address or gas", status_code=503)
     return jetton_transfer

@@ -14,16 +14,8 @@ from tests.stonfi.test_swap import get_simulation
 
 
 @pytest.mark.parametrize("major", [1, 2])
-def test_approved_swap_terms(monkeypatch, major):
+def test_provider_swap_terms(major):
     q = get_simulation(major)
-    monkeypatch.setattr(settings, "STONFI_ROUTES", [])
-    with pytest.raises(ValueError, match="Unapproved"):
-        validate_quote(q, q.offer_units)
-    monkeypatch.setattr(
-        settings,
-        "STONFI_ROUTES",
-        [(major, q.router_address, q.offer_jetton_wallet, q.ask_jetton_wallet)],
-    )
     assert validate_quote(q, q.offer_units) == 55562
     for field, value in [
         ("offer_address", q.ask_address),
@@ -35,10 +27,10 @@ def test_approved_swap_terms(monkeypatch, major):
         ("min_ask_units", 1),
         ("min_ask_units", q.ask_units + 1),
     ]:
-        with pytest.raises(ValueError, match="Unapproved"):
+        with pytest.raises(ValueError, match="Invalid STON.fi"):
             validate_quote(q.model_copy(update={field: value}), q.offer_units)
     q.gas_params.forward_gas = 500000001
-    with pytest.raises(ValueError, match="Unapproved"):
+    with pytest.raises(ValueError, match="Invalid STON.fi"):
         validate_quote(q, q.offer_units)
 
 

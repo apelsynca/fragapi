@@ -165,11 +165,10 @@ class DepositService:
 
         if not math.isfinite(amount) or amount <= 0:
             raise BadRequest("Invalid deposit amount")
-        if currency == Currency.ton:
-            if not settings.STONFI_ROUTES:
-                raise FragError("TON conversions unavailable", status_code=503)
-            if Decimal(str(amount)) != to_amount(to_nano(amount)):
-                raise BadRequest("TON deposits support at most nine decimals")
+        if currency == Currency.ton and Decimal(str(amount)) != to_amount(
+            to_nano(amount)
+        ):
+            raise BadRequest("TON deposits support at most nine decimals")
         min_amount = (
             settings.MIN_TON_DEPOSIT_AMOUNT
             if currency == Currency.ton

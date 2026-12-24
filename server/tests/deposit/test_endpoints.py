@@ -162,21 +162,7 @@ async def test_web_usdt_requires_session(client: AsyncClient) -> None:
 
 @pytest.mark.asyncio
 @pytest.mark.auth
-async def test_no_approved_route_disables_only_ton(client, monkeypatch):
-    monkeypatch.setattr(settings, "STONFI_ROUTES", [])
-    assert not (await client.get("/v1/deposits/options")).json()["tonEnabled"]
-    for path in ("ton", "ton/memo"):
-        assert (await client.post(f"/v1/deposits/{path}?amount=2")).status_code == 503
-    assert (await client.post("/v1/deposits/usdt?amount=2")).status_code == 200
-
-
-@pytest.mark.asyncio
-@pytest.mark.auth
-async def test_ton_disabled_without_verified_routes(client, monkeypatch):
-    params = {"amount": 10}
-    monkeypatch.setattr(settings, "STONFI_ROUTES", [])
-    for suffix in ("ton", "ton/memo"):
-        response = await client.post("/v1/deposits/" + suffix, params=params)
-        assert response.status_code == 503
-    response = await client.post("/v1/deposits/usdt", params=params)
+@pytest.mark.parametrize("path", ["ton", "ton/memo", "usdt"])
+async def test_deposit_requests_use_provider_defaults(client, path):
+    response = await client.post(f"/v1/deposits/{path}", params={"amount": 2})
     assert response.status_code == 200

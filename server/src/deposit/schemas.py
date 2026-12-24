@@ -11,7 +11,6 @@ from src.ton_transaction.schemas import TonTransaction
 
 class DepositOptions(Schema):
     min_usdt: float
-    ton_enabled: bool
     min_ton: float
     usdt_gas_ton: float
 

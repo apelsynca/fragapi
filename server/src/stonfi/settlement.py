@@ -19,7 +19,7 @@ JETTON_INTERNAL_TRANSFER = 0x178D4519
 
 
 def validate_quote(quote: SwapSimulation, offer: int) -> int:
-    """Validate the entire signing route, returning the fee in micro-USDT."""
+    """Check the terms of the STON.fi-selected route and return the fee in micro-USDT."""
     version = quote.router.major_version
     router = Address(quote.router_address)
     gas = quote.gas_params
@@ -36,15 +36,9 @@ def validate_quote(quote: SwapSimulation, offer: int) -> int:
         >= int(quote.ask_units * (1 - Decimal(str(settings.STONFI_SLIPPAGE_TOLERANCE))))
         and 0 < gas.forward_gas <= overhead <= to_nano(settings.STONFI_MAX_GAS_TON)
         and 0 < gas.estimated_gas_consumption <= overhead
-        and any(
-            version == major
-            and router == Address(approved_router)
-            and Address(quote.offer_jetton_wallet) == Address(pton)
-            and Address(quote.ask_jetton_wallet) == Address(usdt)
-            for major, approved_router, pton, usdt in settings.STONFI_ROUTES
-        )
+        and Address(quote.offer_jetton_wallet) != Address(quote.ask_jetton_wallet)
     ):
-        raise ValueError("Unapproved STON.fi route or invalid swap terms")
+        raise ValueError("Invalid STON.fi swap terms")
     fee = (gas.estimated_gas_consumption * minimum + offer - 1) // offer
     if fee >= minimum:
         raise ValueError("Swap fee would consume the deposit")

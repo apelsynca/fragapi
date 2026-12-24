@@ -29,7 +29,6 @@ router = APIRouter(
 @router.get("/options", tags=[APITag.private])
 async def deposit_options(auth_subject: AuthorizeWebUser) -> DepositOptions:
     return DepositOptions(
-        ton_enabled=bool(settings.STONFI_ROUTES),
         min_usdt=settings.MIN_USDT_DEPOSIT_AMOUNT,
         min_ton=settings.MIN_TON_DEPOSIT_AMOUNT,
         usdt_gas_ton=float(to_amount(USDT_DEPOSIT_TON_AMOUNT)),

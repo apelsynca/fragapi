@@ -115,15 +115,8 @@ async def test_deposit_restoration_purchase_race(
 
 
 @pytest.mark.asyncio
-async def test_two_workers_can_only_broadcast_and_credit_once(
-    sessions, mocker, monkeypatch
-):
+async def test_two_workers_can_only_broadcast_and_credit_once(sessions, mocker):
     q = get_simulation(1)
-    monkeypatch.setattr(
-        settings,
-        "STONFI_ROUTES",
-        [(1, q.router_address, q.offer_jetton_wallet, q.ask_jetton_wallet)],
-    )
     async with sessions.begin() as session:
         user = User(id=100, first_name="Test", balance=Decimal(0))
         session.add(user)

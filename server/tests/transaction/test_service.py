@@ -9,7 +9,6 @@ from pytest_mock import MockerFixture
 from ton_core import Address, Cell, ExternalMessage, to_nano
 
 from src.balance_migration.service import BalancesNotMigrated
-from src.config import settings
 from src.enums import Currency, TransactionReason
 from src.exceptions import FragError, FragRequestValidationError, InsufficientFunds
 from src.fee import fee_calculator
@@ -462,17 +461,13 @@ async def test_exact_available_balance_is_spendable(
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("bad_term", ["disabled", "recipient", "gas"])
-async def test_unapproved_payments_do_not_debit(
-    session, user, valid_tc_transaction, enqueue_task_mock, monkeypatch, bad_term
+@pytest.mark.parametrize("gas", [0, 1, to_nano(3)])
+async def test_invalid_purchase_gas_does_not_debit(
+    session, user, valid_tc_transaction, enqueue_task_mock, gas
 ):
     user.balance = Decimal(500)
     await session.flush()
-    if bad_term == "gas":
-        valid_tc_transaction.messages[0].amount = to_nano(3)
-    else:
-        recipients = [] if bad_term == "disabled" else ["0:" + "12" * 32]
-        monkeypatch.setattr(settings, "FRAGMENT_USDT_RECIPIENTS", recipients)
+    valid_tc_transaction.messages[0].amount = gas
     with pytest.raises(FragError) as err:
         await transaction_service.send_from_tc(
             session,

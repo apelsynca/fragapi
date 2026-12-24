@@ -110,8 +110,8 @@ stale confirmations under the user row lock. The dashboard and bot show outstand
 ## Payment rollout gates
 
 **Keep public traffic off until these checks pass.** Run commands from `server/`.
-The migration is not an incident response or a maintenance switch. USDT deposit
-requests can work after cutover even if purchases and TON deposits are disabled.
+The migration is not an incident response or a maintenance switch. Once cutover
+completes, deposits and purchases do not require additional address configuration.
 
 1. Rebuild compromised hosts from trusted artifacts. Revoke exposed signing keys,
    sessions, API tokens and provider credentials. Use a fresh, isolated, limited
@@ -132,20 +132,14 @@ requests can work after cutover even if purchases and TON deposits are disabled.
    Update provider subscriptions to the new wallet. Verify denied/accepted
    deliveries, retries on 503, and missed events during rotation. Reconcile all
    transfers to obsolete addresses separately.
-4. Configure the following JSON arrays consistently on API and workers. Defaults
-   are empty. **Never copy destinations from an unverified quote or test fixture.**
-   Verify each address using independent provider records and on-chain ownership.
-   - `FRAG_FRAGMENT_USDT_RECIPIENTS`: approved Fragment receiving owner addresses
-     (strings, not your jetton wallet). Empty blocks purchases. Check actual
-     response destinations and forward amounts against the policy in
+4. Fragment selects USDT purchase recipients and STON.fi selects swap routes.
+   These addresses are trusted, not independently pinned. Protect provider access
+   and monitor destinations, exchange rates and wallet outflows. A compromised
+   provider could redirect funds even if the remaining checks pass.
+   - Check purchase forward amounts and excess return addresses against
      `src/transaction/utils.py`. `FRAG_FRAGMENT_MAX_GAS_TON` defaults to 0.25 per message.
-   - `FRAG_STONFI_ROUTES`: each entry is `[majorVersion, routerAddress,
-     offerJettonWallet, askJettonWallet]` (integer 1 or 2, then three strings).
-     Confirm the pTON target and router's USDT wallet together. Empty disables new
-     TON deposit requests and blocks signing swaps, **not** USDT deposits or
-     settlement lookups. A returned route outside the approved set leaves funds
-     `converting`. Check gas (`FRAG_STONFI_MAX_GAS_TON`, default 0.5), market
-     prices independently, and slippage. A quote is not a trusted price oracle.
+   - Check swap gas (`FRAG_STONFI_MAX_GAS_TON`, default 0.5) and slippage.
+     Validate the market price independently. A quote is not a trusted price oracle.
 5. Before enabling customers, use an authorized, capped canary account to verify
    USDT notification, TON conversion, the actual trace and gas, receipt amounts,
    purchase fulfillment and balances. Check English/Russian clients. Verify the
@@ -179,7 +173,7 @@ FROM deposits WHERE currency = 'ton' AND
  (status = 'converting' OR (credited_amount IS NOT NULL AND swap_receipt_hash IS NULL));
 ```
 
-The conversion worker saves approved terms and a unique signed hash **before**
+The conversion worker saves the quoted terms and a unique signed hash **before**
 broadcast. A retry of a signed conversion only looks up the original message.
 Credit requires a matching non-emulated trace and one successful router USDT
 transfer into our jetton wallet. Net credit is actual received micro-USDT less
