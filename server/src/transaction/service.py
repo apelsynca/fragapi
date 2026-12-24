@@ -12,7 +12,7 @@ from src.balance_migration.service import (
 from src.enums import Currency, TransactionReason
 from src.exceptions import InsufficientFunds
 from src.fee import fee_calculator
-from src.kit.jetton import from_usdt_units
+from src.kit.jetton import USDT_DECIMALS
 from src.kit.pagination import PaginationParams
 from src.kit.sorting import Sorting
 from src.kit.ton_connect import TonConnectTransaction
@@ -91,21 +91,19 @@ class TransactionService:
     ) -> Transaction:
         await balance_migration_service.ensure_migrated(session)
 
+        debit = self._amount_with_fee(tc_transaction)
+        await session.refresh(user, with_for_update=True)
+        if user.balance < debit:
+            raise InsufficientFunds(required_amount=float(debit))
+
         transaction = await self._create_from_tc(
             session=session,
             tc_transaction=tc_transaction,
             user=user,
             reason=reason,
             metadata=metadata,
+            debit=debit,
         )
-
-        await session.refresh(user, with_for_update=True)
-
-        # NOTE: in this case, ton transaction is unsaved here, which is good.
-        debit = Decimal(str(transaction.amount))
-        if user.balance < debit:
-            raise InsufficientFunds(required_amount=transaction.amount)
-
         user.balance -= debit
 
         log.info(
@@ -134,17 +132,14 @@ class TransactionService:
         """
         await balance_migration_service.ensure_migrated(session)
 
-        for tc_transaction, _ in purchases:
-            validate_tc_transaction(tc_transaction)
+        debits = [self._amount_with_fee(tc) for tc, _ in purchases]
 
         await session.refresh(user, with_for_update=True)
 
         results: list[Transaction | InsufficientFunds] = []
-        for tc_transaction, metadata in purchases:
-            amount = self._amount_with_fee(tc_transaction)
-            debit = Decimal(str(amount))
+        for (tc_transaction, metadata), debit in zip(purchases, debits, strict=True):
             if user.balance < debit:
-                results.append(InsufficientFunds(required_amount=amount))
+                results.append(InsufficientFunds(required_amount=float(debit)))
                 continue
 
             transaction = await self._create_from_tc(
@@ -153,6 +148,7 @@ class TransactionService:
                 user=user,
                 reason=reason,
                 metadata=metadata,
+                debit=debit,
             )
             user.balance -= debit
             results.append(transaction)
@@ -174,8 +170,11 @@ class TransactionService:
         user: User,
         reason: TransactionReason,
         metadata: FTMetadata,
+        *,
+        debit: Decimal | None = None,
     ) -> Transaction:
-        validate_tc_transaction(tc_transaction)
+        if debit is None:
+            debit = self._amount_with_fee(tc_transaction)
         ton_transaction = await ton_transaction_service.create_as_tc(
             session=session, tc_transaction=tc_transaction
         )
@@ -186,7 +185,7 @@ class TransactionService:
             Transaction(
                 user=user,
                 currency=Currency.usdt,
-                amount=self._amount_with_fee(tc_transaction),
+                amount=float(debit),
                 recipient=metadata.recipient,
                 recipient_username=metadata.recipient_username,
                 ton_transaction=ton_transaction,
@@ -196,9 +195,10 @@ class TransactionService:
             )
         )
 
-    def _amount_with_fee(self, tc_transaction: TonConnectTransaction) -> float:
+    def _amount_with_fee(self, tc_transaction: TonConnectTransaction) -> Decimal:
+        validate_tc_transaction(tc_transaction)
         transfer = get_jetton_transfer(tc_transaction.messages[0])
-        return fee_calculator.total_cost(from_usdt_units(transfer.amount))
+        return fee_calculator.debit(Decimal(transfer.amount).scaleb(-USDT_DECIMALS))
 
     async def get_chart_data(
         self, session: AsyncSession, user: User

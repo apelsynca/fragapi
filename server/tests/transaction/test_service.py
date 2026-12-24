@@ -479,3 +479,32 @@ async def test_invalid_purchase_gas_does_not_debit(
     assert err.value.status_code == 503
     assert user.balance == 500
     enqueue_task_mock.assert_not_called()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("bulk", [False, True])
+async def test_exact_decimal_checkout(
+    session, user, enqueue_task_mock, bulk, monkeypatch
+):
+    from src.config import settings
+
+    monkeypatch.setattr(settings, "API_PRICE_MARKUP", 0.01)
+    user.balance = Decimal("1.111")  # (1.07 + 0.03) * 1.01, no rounding residue
+    user.owed_balance = Decimal(80)
+    await session.flush()
+    tc = get_tc_transaction(messages=[get_valid_tc_msg(amount=1.07)])
+    metadata = FTMetadata(recipient="r", recipient_username="u", stars_amount=50)
+    if bulk:
+        [result] = await transaction_service.charge_bulk_from_tc(
+            session, user, TransactionReason.stars, [(tc, metadata)]
+        )
+        assert not isinstance(result, InsufficientFunds)
+    else:
+        result = await transaction_service.send_from_tc(
+            session, tc, user, TransactionReason.stars, metadata
+        )
+    await session.flush()
+    await session.refresh(user)
+    assert result.amount == 1.111
+    assert user.balance == 0
+    assert user.owed_balance == 80

@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 import pytest
 
 from src.config import settings
@@ -18,7 +20,10 @@ def test_with_network_fee(amount: float) -> None:
 @pytest.mark.parametrize("amount", [1, 0.2582, 3.251, 999, 2581.25])
 def test_total_cost_applies_network_fee_before_markup(amount: float) -> None:
     result = fee_calculator.total_cost(amount)
-    assert result == (amount + USDT_NETWORK_FEE) * (1 + settings.API_PRICE_MARKUP)
+    expected = (Decimal(str(amount)) + Decimal("0.03")) * (
+        1 + Decimal(str(settings.API_PRICE_MARKUP))
+    )
+    assert result == float(expected)
 
 
 @pytest.mark.parametrize("amount", [1, 0.2582, 3.251, 999, 2581.25])

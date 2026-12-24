@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from src.config import settings
 
 # Gas of a USDT jetton transfer (~0.02 GRAM, the rest of attached TON returns)
@@ -30,9 +32,15 @@ class FeeCalculator:
         """Amount plus the API markup."""
         return amount * (1 + self.markup)
 
+    def debit(self, amount: Decimal) -> Decimal:
+        """Keep the price exact through the balance comparison and subtraction."""
+        return (amount + Decimal(str(self.network_fee))) * (
+            1 + Decimal(str(self.markup))
+        )
+
     def total_cost(self, amount: float) -> float:
         """What the user is charged for sending `amount` USDT."""
-        return self.with_markup(self.with_network_fee(amount))
+        return float(self.debit(Decimal(str(amount))))
 
     def approx_before_fees(self, total: float) -> float:
         """Approximate inverse of `total_cost` (0 for totals within the network fee)."""
