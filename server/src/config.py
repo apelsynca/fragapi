@@ -42,6 +42,7 @@ class Settings(BaseSettings):
     TON_ADDRESS: str = ""
     TONCENTER_API_KEY: str = ""
     TONAPI_API_KEY: str = ""
+    TONAPI_WEBHOOK_SECRET_TOKEN: str = Field(default="", repr=False)
 
     WALLET_MNEMONIC: list[str] = []
     WALLET_SEND_INTERVAL_SECONDS: float = Field(ge=0, default=10)

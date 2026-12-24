@@ -9,6 +9,15 @@ Server: `./server/docker-compose.yml` (has info how to start the server locally)
 Client: `./client/package.json` - (fill .env and do `bun install` + `bun dev`)
 Docs: `./docs/package.json` - (just do `bun install` + `bun dev`)
 
+### TON deposit callbacks
+
+Before enabling `POST /v1/tonapi/webhook`, set these server environment variables:
+
+- `FRAG_TON_ADDRESS`: the wallet that receives deposits and is subscribed to account transactions.
+- `FRAG_TONAPI_WEBHOOK_SECRET_TOKEN`: the `token` from [TonAPI's create or list webhooks response](https://docs.tonconsole.com/tonapi/webhooks-api/) for this endpoint, **not** the TonAPI API key.
+
+Forward the `Authorization: Bearer <token>` header through any reverse proxy. The endpoint returns `401` if the secret is unset or the header is missing or invalid.
+
 ---
 
 The rest of the file is unfinished

@@ -7,6 +7,7 @@ from pytonapi.exceptions import TONAPIBadRequestError, TONAPINotFoundError
 from pytonapi.rest import TonapiRestClient
 from ton_core import Address
 
+from src.config import settings
 from src.deposit.service import DepositService
 from src.deposit.ton_payload import TonDepositPayload
 from src.exceptions import BadRequest, FragError, ResourceNotFound
@@ -22,6 +23,8 @@ from tests.fixtures.random_objects import (
     create_tonapi_transaction_mock,
     rstr,
 )
+
+WALLET_RAW = Address(settings.TON_ADDRESS).to_str(is_user_friendly=False)
 
 
 @pytest.fixture
@@ -56,7 +59,7 @@ def tonapi_rest_client_mock(mocker: MockerFixture) -> MagicMock:
 def valid_webhook_message() -> TonAPIWebhookMessage:
     return get_webhook_message(
         event_type="account_tx",
-        account_id=tonapi_service.account_raw_addresses[0],
+        account_id=WALLET_RAW,
         tx_hash="97264395BD65A255A429B11326C84128B7D70FFED7949ABAE3036D506BA38621",
     )
 
@@ -91,7 +94,7 @@ async def test_raises_wrong_account_id(session: AsyncSession) -> None:
     wrong_account_id = Address(
         "UQBKDU9Ws58AyUg32EFMliW2eTNloL6wKXcWnZu-hZMiN-Do"
     ).to_str(is_user_friendly=False)
-    assert wrong_account_id not in tonapi_service.account_raw_addresses
+    assert wrong_account_id != WALLET_RAW
 
     webhook_message = get_webhook_message(
         event_type="account_tx", account_id=wrong_account_id
@@ -188,7 +191,7 @@ async def test_logs_on_get_tx_bad_request_and_does_not_call(
 ) -> None:
     webhook_message = get_webhook_message(
         tx_hash="bad_tx_hash",
-        account_id=tonapi_service.account_raw_addresses[0],
+        account_id=WALLET_RAW,
     )
 
     log_mock = mocker.patch("src.tonapi.service.log")
@@ -244,7 +247,7 @@ async def test_all_good_right_calls_and_sets_lt(
 
     webhook_message = get_webhook_message(
         event_type="account_tx",
-        account_id=tonapi_service.account_raw_addresses[0],
+        account_id=WALLET_RAW,
         lt=99999999999999999111,
         tx_hash="my_tx_hash_SHOULD_REDO",
     )
@@ -254,7 +257,7 @@ async def test_all_good_right_calls_and_sets_lt(
     )
     transaction_service_mock.create_as_tonapi_internal.return_value = usual_transaction
 
-    tonapi_tx_mock = create_tonapi_transaction_mock()
+    tonapi_tx_mock = create_tonapi_transaction_mock(destination_address_raw=WALLET_RAW)
     tonapi_rest_client_mock.blockchain.get_transaction.return_value = tonapi_tx_mock
 
     mocker.patch.object(
@@ -292,7 +295,9 @@ async def test_if_wrong_comment_hash_resolve_logs_and_returns(
 ) -> None:
     log_mock = mocker.patch("src.tonapi.service.log", spec=Logger)
 
-    tonapi_tx_mock = create_tonapi_transaction_mock(comment="Completelly wrong text")
+    tonapi_tx_mock = create_tonapi_transaction_mock(
+        comment="Completelly wrong text", destination_address_raw=WALLET_RAW
+    )
     tonapi_rest_client_mock.blockchain.get_transaction.return_value = tonapi_tx_mock
 
     from_ta_t_mock = mocker.spy(TonDepositPayload, "from_tonapi_transaction")

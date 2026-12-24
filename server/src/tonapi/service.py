@@ -4,9 +4,8 @@ import structlog
 from pytonapi.exceptions import TONAPIBadRequestError, TONAPINotFoundError
 from pytonapi.rest import TonapiRestClient
 from pytonapi.rest.models import Transaction as TonAPITransaction
-from ton_core import Address
 
-from src.config import settings
+from src.deposit.address import is_deposit_address
 from src.deposit.service import deposit as deposit_service
 from src.deposit.ton_payload import TonDepositPayload
 from src.exceptions import BadRequest, FragError, ResourceNotFound
@@ -28,9 +27,6 @@ class TonAPIService:
     def __init__(self) -> None:
         # PERF: starting value prefetch?! (rethink when multi-wallet)
         self._last_lt = 100_000_000_000_000
-        self.account_raw_addresses = [
-            Address(settings.TON_ADDRESS).to_str(is_user_friendly=False)
-        ]
 
     async def process_webhook_acc_tx(
         self, session: AsyncSession, webhook_message: TonAPIWebhookMessage
@@ -44,7 +40,7 @@ class TonAPIService:
         if webhook_message.event_type != "account_tx":
             raise FragError("Wrong event type")
 
-        if webhook_message.account_id not in self.account_raw_addresses:
+        if not is_deposit_address(webhook_message.account_id):
             raise FragError("Wrong account id")
 
         try:
@@ -68,11 +64,21 @@ class TonAPIService:
             log.exception("tonapi.process_webhook_acc_tx unknown exception")
             return
 
+        in_msg = tonapi_transaction.in_msg
+        if in_msg is None or in_msg.msg_type != "int_msg":
+            log.debug("tonapi.process_webhook_acc_tx skip non-internal transaction")
+            return
+
+        # The webhook account alone does not establish who received this transfer.
         if (
-            tonapi_transaction.in_msg is None
-            or tonapi_transaction.in_msg.msg_type == "ext_in_msg"
+            in_msg.destination is None
+            or not is_deposit_address(in_msg.destination.address)
+            or not is_deposit_address(tonapi_transaction.account.address)
         ):
-            log.debug("tonapi.process_webhook_acc_tx skip self transaction")
+            log.warning(
+                "tonapi.process_webhook_acc_tx wrong transaction recipient",
+                tx_hash=webhook_message.tx_hash,
+            )
             return
 
         transaction = await ton_transaction_service.create_as_tonapi_internal(

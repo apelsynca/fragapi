@@ -60,30 +60,33 @@ RANDOM_TON_ADDRESSES = [
 ]
 
 
-def get_tc_transaction(messages: list[TonConnectMessage] = []) -> TonConnectTransaction:
+def get_tc_transaction(
+    messages: list[TonConnectMessage] | None = None,
+) -> TonConnectTransaction:
     return TonConnectTransaction(
         valid_until=utc_now() + timedelta(seconds=10),
         from_address=Address(random.choice(RANDOM_TON_ADDRESSES)).to_str(
             is_user_friendly=True
         ),
-        messages=messages,
+        messages=messages if messages is not None else [],
     )
 
 
 def create_tonapi_transaction_mock(
     hash: str = "xxxxxxe0b494f5a8f7c94f8ab37816e98be1a4a95b97c8daeba262e04975cb6c",
     success: bool = True,
-    in_msg_type: str = "in_msg",  # was int_msg
+    in_msg_type: str = "int_msg",
     value: int = 0,
     *,
     destination_address_raw: str
     | None = "0:69061ad51e1cc3626cc4c589088bdcc68ea57f9e6d33c51447c6bf7a200ebc9f",
     source_address_raw: str | None = None,
-    out_msgs: list = [],
+    account_address_raw: str | None = None,
+    out_msgs: list | None = None,
     comment: str | None = None,
     body_op_name: str | None = None,
 ) -> MagicMock:
-    if comment and in_msg_type != "in_msg":
+    if comment and in_msg_type != "int_msg":
         raise RuntimeError("Somethin weird with comment and in_msg")
 
     in_msg = MagicMock(spec=TonAPIMessage)
@@ -111,12 +114,17 @@ def create_tonapi_transaction_mock(
         )
 
     tonapi_tx_mock = MagicMock(spec=TonAPITransaction, autospec=True)
+    tonapi_tx_mock.account = (
+        AccountAddress(address=account_address_raw, is_scam=False, is_wallet=True)
+        if account_address_raw is not None
+        else in_msg.destination
+    )
     tonapi_tx_mock.in_msg = in_msg
     tonapi_tx_mock.hash = hash
     tonapi_tx_mock.lt = 1
     tonapi_tx_mock.success = success
 
-    tonapi_tx_mock.out_msgs = out_msgs
+    tonapi_tx_mock.out_msgs = out_msgs if out_msgs is not None else []
 
     return tonapi_tx_mock
 

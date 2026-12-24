@@ -6,6 +6,7 @@ from sqlalchemy.orm import selectinload
 from ton_core import to_amount, to_nano
 
 from src.config import settings
+from src.deposit.address import is_deposit_address
 from src.deposit.repository import DepositRepository
 from src.deposit.schemas import DepositTonMemoResponse, DepositTonRequestMessage
 from src.deposit.sorting import DepositSortProperty
@@ -107,6 +108,9 @@ class DepositService:
 
         if deposit.ton_transaction is not None:
             raise FragError("Deposit already has transaction")
+
+        if not is_deposit_address(transaction.to_address):
+            raise BadRequest("Transaction destination is not the deposit wallet")
 
         transaction_amount = float(to_amount(transaction.nano_amount))
         if deposit.amount != transaction_amount:

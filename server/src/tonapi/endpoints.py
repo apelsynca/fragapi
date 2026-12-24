@@ -1,7 +1,11 @@
-import structlog
-from fastapi import Depends
+from secrets import compare_digest
 
-from src.exceptions import FragError
+import structlog
+from fastapi import Depends, Request
+
+from src.auth.middlewares import get_bearer_token
+from src.config import settings
+from src.exceptions import FragError, Unauthorized
 from src.logging import Logger
 from src.openapi import APITag
 from src.postgres import AsyncSession, get_db_session
@@ -14,7 +18,19 @@ router = APIRouter(prefix="/tonapi", tags=[APITag.private])
 log: Logger = structlog.get_logger()
 
 
-@router.post("/webhook")
+async def require_webhook_token(request: Request) -> None:
+    expected = settings.TONAPI_WEBHOOK_SECRET_TOKEN
+    token = get_bearer_token(request)
+    if (
+        not expected.strip()
+        or len(request.headers.getlist("authorization")) != 1
+        or not token
+        or not compare_digest(token.encode(), expected.encode())
+    ):
+        raise Unauthorized()
+
+
+@router.post("/webhook", dependencies=[Depends(require_webhook_token)])
 async def tonapi_webhook(
     message: TonAPIWebhookMessage, session: AsyncSession = Depends(get_db_session)
 ) -> None:

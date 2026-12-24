@@ -2,7 +2,7 @@ import random
 
 import pytest
 from pytest_mock import MockerFixture
-from ton_core import to_amount
+from ton_core import Address, to_amount
 
 from src.config import settings
 from src.deposit.repository import DepositRepository
@@ -82,6 +82,9 @@ async def test_increases_users_balance_and_cannot_call_twice(
         save_fixture, amount=amount, message_hash="xxx0xxx"
     )
 
+    transaction.to_address = Address(settings.TON_ADDRESS).to_str(
+        is_user_friendly=False
+    )
     await deposit_service.complete_ton(
         session=session, transaction=transaction, ref_hash=hash
     )
@@ -117,12 +120,37 @@ async def test_raises_bad_different_amounts(
         message_hash="xxx0xxx",
     )
 
-    with pytest.raises(BadRequest):
+    transaction.to_address = settings.TON_ADDRESS
+    with pytest.raises(BadRequest, match="amount"):
         await deposit_service.complete_ton(
             session=session, transaction=transaction, ref_hash=hash
         )
 
     assert user.balance == 0
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("recipient", ["0:" + "ab" * 32, "invalid", ""])
+async def test_cannot_credit_another_wallet(
+    save_fixture: SaveFixture,
+    session: AsyncSession,
+    deposit: Deposit,
+    mocker: MockerFixture,
+    recipient: str,
+) -> None:
+    notify = mocker.patch("src.deposit.service.enqueue_new_deposit_admin_log_task")
+    transaction = await create_ton_transaction(save_fixture, amount=deposit.amount)
+    transaction.to_address = recipient
+
+    with pytest.raises(BadRequest, match="destination"):
+        await deposit_service.complete_ton(
+            session=session, transaction=transaction, ref_hash=deposit.hash
+        )
+
+    assert deposit.user.balance == 0
+    assert deposit.status == DepositStatus.pending
+    assert deposit.ton_transaction is None
+    notify.assert_not_called()
 
 
 @pytest.mark.asyncio

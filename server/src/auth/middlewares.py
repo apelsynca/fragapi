@@ -29,6 +29,10 @@ async def get_auth_subject(
 ) -> AuthSubject[Subject]:
     # PERF: Scope admin ignored for now (refactorable lol)
 
+    # TonAPI uses Authorization for its own webhook secret, not a user token.
+    if request.url.path.rstrip("/") == "/v1/tonapi/webhook":
+        return AuthSubject(Anonymous(), set(), None)
+
     token = get_bearer_token(request)
 
     if token is not None:
