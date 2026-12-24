@@ -189,6 +189,29 @@ async def _send_swap(
 
 
 @worker_task_with_queue_manager(
+    task_name="deposit.retry_recent_swaps", schedule=[{"cron": "* * * * *"}]
+)
+async def retry_recent_swaps(
+    session: Annotated[AsyncSession, TaskiqDepends(get_async_session)],
+) -> None:
+    # Indexing can outlast the initial worker retries. Keep long-lived failures
+    # on the hourly reconciliation schedule instead of polling them forever.
+    now = utc_now()
+    signed_at = func.coalesce(Deposit.modified_at, Deposit.created_at)
+    deposit_ids = await session.scalars(
+        select(Deposit.id).where(
+            Deposit.currency == Currency.ton,
+            Deposit.status == DepositStatus.converting,
+            Deposit.swap_message_hash.is_not(None),
+            signed_at >= now - timedelta(minutes=10),
+            signed_at < now - timedelta(seconds=30),
+        )
+    )
+    for deposit_id in deposit_ids:
+        enqueue_task(deposit_convert_ton, deposit_id=deposit_id)
+
+
+@worker_task_with_queue_manager(
     task_name="deposit.resume_ton_conversions", schedule=[{"cron": "45 * * * *"}]
 )
 async def deposit_resume_ton_conversions(

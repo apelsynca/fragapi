@@ -9,7 +9,11 @@ from aiogram.exceptions import TelegramRetryAfter
 from pytest_mock import MockerFixture
 from ton_core import Address, to_nano
 
-from src.deposit.tasks import deposit_convert_ton, deposit_set_failed_to_expired_ones
+from src.deposit.tasks import (
+    deposit_convert_ton,
+    deposit_set_failed_to_expired_ones,
+    retry_recent_swaps,
+)
 from src.enums import Currency
 from src.kit.jetton import from_usdt_units
 from src.kit.utils import utc_now
@@ -342,3 +346,47 @@ async def test_settled_gram_alert_survives_broker_and_telegram_failures(
     send.assert_awaited_once_with(text=alert.text, with_notification=True)
     assert await session.get(GramDepositAlert, deposit.id) is None
     assert user.balance == 7
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("balances_migrated")
+async def test_recent_signed_swap_recovers_after_receipt_indexing_delay(
+    session, save_fixture, user, mocker, simulate_mock, receipt_mock, admin_log_mock
+):
+    deposit = Deposit(
+        user=user, amount=1, hash="delayed", status=DepositStatus.converting
+    )
+    await save_fixture(deposit)
+    manager = FakeWalletManager()
+    receipt_mock.side_effect = RuntimeError("Not indexed")
+    for _ in range(3):
+        with pytest.raises(RuntimeError, match="Not indexed"):
+            await convert(deposit, session, manager)
+    assert user.balance == 0
+    await retry_recent_swaps(session)
+    admin_log_mock.assert_not_called()
+
+    now = deposit.modified_at + timedelta(minutes=1)
+    mocker.patch("src.deposit.tasks.utc_now", return_value=now)
+    for name, signed, age in [("unsigned", None, 1), ("old", "other", 11)]:
+        await save_fixture(
+            Deposit(
+                user=user,
+                amount=1,
+                hash=name,
+                status=DepositStatus.converting,
+                swap_message_hash=signed,
+                created_at=now - timedelta(minutes=age),
+            )
+        )
+    await retry_recent_swaps(session)
+    admin_log_mock.assert_called_once_with(deposit_convert_ton, deposit_id=deposit.id)
+    admin_log_mock.reset_mock()
+    receipt_mock.side_effect = None
+    await convert(deposit, session, manager)
+    await retry_recent_swaps(session)
+    assert deposit.status == DepositStatus.completed
+    assert user.balance == Decimal("1.184438")
+    admin_log_mock.assert_called_once_with(deliver_gram_alert, deposit_id=deposit.id)
+    simulate_mock.assert_awaited_once()
+    manager.wallet.client.send_message.assert_awaited_once()
