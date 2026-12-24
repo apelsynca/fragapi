@@ -1,6 +1,6 @@
 ---
 title: Пример запроса
-description: Примеры на разных языках программирования для запросов к API (Сервису)
+description: Как проверить баланс и купить Telegram Stars с помощью API-токена.
 icon: SquareCode
 ---
 
@@ -14,29 +14,20 @@ import {
   RustIcon,
 } from "@/components/icons";
 
-### HTTP Запрос
+## Авторизация
 
 <Accordions type="single">
-  <Accordion title="Как получить api токен?">
-    Получить API токен можно только в
-    [панели](https://fragapi.com/dashboard/api-tokens)
-
-    Введите имя и дату действия токена.
-
+  <Accordion title="Как получить API-токен?">
+    Создайте токен в [панели](https://fragapi.com/dashboard/api-tokens). Укажите название и при желании срок действия. Храните токен на сервере: с его помощью можно тратить средства с баланса.
   </Accordion>
-  <Accordion title="Как делать запросы?">
-    Запросы делаются на `https://api.fragapi.com/v1/название-метода`
- 	
-	Обязательно передав заголовок авторизации, с API ключом.
-
-    Вот так: `Authorization`: `Bearer ВашАПИ_ТОКЕНсПанели`
-
+  <Accordion title="Как отправить запрос?">
+    Используйте базовый адрес `https://api.fragapi.com/v1` и заголовок `Authorization: Bearer <API-токен>`. Данные покупки передавайте в теле запроса в формате JSON. При пополнении укажите `amount` в строке запроса.
   </Accordion>
 </Accordions>
 
----
+## Проверка баланса
 
-### Примеры на языках программирования
+[`GET /v1/users/me`](/ru/docs/api/users/get_api_user_me) позволяет проверить токен без покупки. Смотрите `balance` вместе с `balanceCurrency`. Не прибавляйте `owedBalance` к доступному балансу: из него оплачивается только комиссия сервиса.
 
 ```python tab="<PythonIcon /> example.py"
 import requests
@@ -44,37 +35,22 @@ import requests
 BASE_URL = "https://api.fragapi.com/v1"
 token = "<Ваш API ключ>"
 
-# Делаем запрос к API передавая свой API ключ
 r = requests.get(
   url=f"{BASE_URL}/users/me",
-  headers={
-    "Authorization": f"Bearer {token}",
-    "Content-Type": "application/json"
-  }
+  headers={"Authorization": f"Bearer {token}"}
 )
-me = r.json()
-
-# Должно вывести данные о балансе и тд..
-print(me)
+print(r.status_code, r.text)
 ```
 
 ```javascript tab="<JavascriptIcon /> example.js"
 const baseUrl = "https://api.fragapi.com/v1";
 const token = "<Ваш API ключ>";
 
-// Делаем запрос к API передавая свой API ключ
 const response = await fetch(`${baseUrl}/users/me`, {
-  method: "GET",
-  headers: {
-    Authorization: `Bearer ${token}`,
-    "Content-Type": "application/json",
-  },
+  headers: { Authorization: `Bearer ${token}` },
 });
 
-const me = await response.json();
-
-// Должно вывести данные о балансе и тд..
-console.log(me);
+console.log(response.status, await response.text());
 ```
 
 ```go tab="<GoIcon /> example.go"
@@ -92,17 +68,15 @@ func main() {
 
 	req, _ := http.NewRequest("GET", baseURL+"/users/me", nil)
 	req.Header.Set("Authorization", "Bearer "+token)
-	req.Header.Set("Content-Type", "application/json")
 
-	client := &http.Client{}
-	resp, _ := client.Do(req)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		panic(err)
+	}
 	defer resp.Body.Close()
 
 	body, _ := io.ReadAll(resp.Body)
-	me := string(body)
-
-	// Должно вывести данные о балансе и тд..
-	fmt.Println(me)
+	fmt.Println(resp.StatusCode, string(body))
 }
 ```
 
@@ -115,23 +89,20 @@ async fn main() -> Result<(), reqwest::Error> {
     let token = "<Ваш API ключ>";
 
     let client = reqwest::Client::new();
-    let me = client
+    let response = client
         .get(format!("{}/users/me", base_url))
         .header("Authorization", format!("Bearer {}", token))
-        .header("Content-Type", "application/json")
         .send()
-        .await?
-        .json::<serde_json::Value>()
         .await?;
 
-    // Должно вывести данные о балансе и тд..
-    println!("{:?}", me);
+    let status = response.status();
+    println!("{} {}", status, response.text().await?);
 
     Ok(())
 }
 ```
 
-```java tab="<JavaIcon /> example.java"
+```java tab="<JavaIcon /> Example.java"
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -146,15 +117,11 @@ public class Example {
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create(baseUrl + "/users/me"))
                 .header("Authorization", "Bearer " + token)
-                .header("Content-Type", "application/json")
                 .GET()
                 .build();
 
         HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
-        String me = response.body();
-
-        // Должно вывести данные о балансе и тд..
-        System.out.println(me);
+        System.out.println(response.statusCode() + " " + response.body());
     }
 }
 ```
@@ -167,25 +134,19 @@ use Illuminate\Support\Facades\Http;
 $baseUrl = "https://api.fragapi.com/v1";
 $token = "<Ваш API ключ>";
 
-$response = Http::withHeaders([
-    'Authorization' => "Bearer {$token}",
-    'Content-Type' => 'application/json',
-])->get("{$baseUrl}/users/me");
+$response = Http::withToken($token)->get("{$baseUrl}/users/me");
 
-$me = $response->json();
-
-// Должно вывести данные о балансе и тд..
-print_r($me);
+print_r([$response->status(), $response->body()]);
 ```
 
 ---
 
-### Пример POST запроса
+## Покупка звёзд
 
-Данные передаются в теле запроса в формате JSON. Пример покупки 50 звезд через [`POST /v1/stars/buy`](/ru/docs/api/stars/buy_stars):
+Сначала проверьте [получателя](/ru/docs/api/stars/get_recipient). Замените `<username>` в примере [`POST /v1/stars/buy`](/ru/docs/api/stars/buy_stars) на его имя пользователя в Telegram. `quantity` — количество звёзд, а не цена. По умолчанию необязательное поле `showSender` равно `false`.
 
 <Callout type="warn">
-  Это настоящая покупка: звезды будут отправлены пользователю, а сумма списана с вашего баланса.
+  Это настоящая покупка 50 звёзд. Если связь оборвалась, проверьте [историю операций](/ru/docs/api/transactions/list_transactions) перед повторным запросом, чтобы не купить звёзды дважды.
 </Callout>
 
 ```python tab="<PythonIcon /> buy.py"
@@ -194,36 +155,29 @@ import requests
 BASE_URL = "https://api.fragapi.com/v1"
 token = "<Ваш API ключ>"
 
-# Данные покупки передаются в теле запроса
 r = requests.post(
   url=f"{BASE_URL}/stars/buy",
   headers={"Authorization": f"Bearer {token}"},
-  json={"username": "synca", "quantity": 50}
+  json={"username": "<username>", "quantity": 50}
 )
 
-# При ошибке приходит {"error": ..., "detail": ...} и статус 4xx
-if not r.ok:
-  print(r.status_code, r.json())
-else:
-  print(r.json())
+print(r.status_code, r.text)
 ```
 
 ```javascript tab="<JavascriptIcon /> buy.js"
 const baseUrl = "https://api.fragapi.com/v1";
 const token = "<Ваш API ключ>";
 
-// Данные покупки передаются в теле запроса
 const response = await fetch(`${baseUrl}/stars/buy`, {
   method: "POST",
   headers: {
     Authorization: `Bearer ${token}`,
     "Content-Type": "application/json",
   },
-  body: JSON.stringify({ username: "synca", quantity: 50 }),
+  body: JSON.stringify({ username: "<username>", quantity: 50 }),
 });
 
-// При ошибке приходит {"error": ..., "detail": ...} и статус 4xx
-console.log(response.status, await response.json());
+console.log(response.status, await response.text());
 ```
 
 ```go tab="<GoIcon /> buy.go"
@@ -240,8 +194,7 @@ func main() {
 	baseURL := "https://api.fragapi.com/v1"
 	token := "<Ваш API ключ>"
 
-	// Данные покупки передаются в теле запроса
-	body := strings.NewReader(`{"username": "synca", "quantity": 50}`)
+	body := strings.NewReader(`{"username": "<username>", "quantity": 50}`)
 
 	req, _ := http.NewRequest("POST", baseURL+"/stars/buy", body)
 	req.Header.Set("Authorization", "Bearer "+token)
@@ -253,7 +206,6 @@ func main() {
 	}
 	defer resp.Body.Close()
 
-	// При ошибке приходит {"error": ..., "detail": ...} и статус 4xx
 	data, _ := io.ReadAll(resp.Body)
 	fmt.Println(resp.StatusCode, string(data))
 }
@@ -268,18 +220,15 @@ async fn main() -> Result<(), reqwest::Error> {
     let base_url = "https://api.fragapi.com/v1";
     let token = "<Ваш API ключ>";
 
-    // Данные покупки передаются в теле запроса
     let response = reqwest::Client::new()
         .post(format!("{}/stars/buy", base_url))
         .header("Authorization", format!("Bearer {}", token))
-        .json(&json!({ "username": "synca", "quantity": 50 }))
+        .json(&json!({ "username": "<username>", "quantity": 50 }))
         .send()
         .await?;
 
-    // При ошибке приходит {"error": ..., "detail": ...} и статус 4xx
     let status = response.status();
-    let data = response.json::<serde_json::Value>().await?;
-    println!("{} {:?}", status, data);
+    println!("{} {}", status, response.text().await?);
 
     Ok(())
 }
@@ -296,8 +245,7 @@ public class Buy {
         String baseUrl = "https://api.fragapi.com/v1";
         String token = "<Ваш API ключ>";
 
-        // Данные покупки передаются в теле запроса
-        String body = "{\"username\": \"synca\", \"quantity\": 50}";
+        String body = "{\"username\": \"<username>\", \"quantity\": 50}";
 
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create(baseUrl + "/stars/buy"))
@@ -309,7 +257,6 @@ public class Buy {
         HttpResponse<String> response = HttpClient.newHttpClient()
                 .send(request, HttpResponse.BodyHandlers.ofString());
 
-        // При ошибке приходит {"error": ..., "detail": ...} и статус 4xx
         System.out.println(response.statusCode() + " " + response.body());
     }
 }
@@ -323,12 +270,23 @@ use Illuminate\Support\Facades\Http;
 $baseUrl = "https://api.fragapi.com/v1";
 $token = "<Ваш API ключ>";
 
-// Данные покупки передаются в теле запроса
 $response = Http::withToken($token)->post("{$baseUrl}/stars/buy", [
-    'username' => 'synca',
+    'username' => '<username>',
     'quantity' => 50,
 ]);
 
-// При ошибке приходит {"error": ..., "detail": ...} и статус 4xx
-print_r([$response->status(), $response->json()]);
+print_r([$response->status(), $response->body()]);
 ```
+
+## Обработка ответа
+
+При успехе (`200`) сохраните `transactionId` и `messageHash`. Поле `amount` показывает списание с `balance` в USDT. Списание с `owedBalance` отражается отдельно в поле `commissionFromOwed` в истории операций.
+
+Проверяйте HTTP-статус до разбора JSON. Большинство ошибок API содержат поля `error` и `detail`.
+
+- `400`: проверьте `detail`. При `InsufficientFunds` в нём указан необходимый доступный баланс.
+- `401`: проверьте токен, срок его действия и поддержку API-токенов для этого метода.
+- `404`: проверьте имя получателя или идентификатор ресурса.
+- `422`: в `detail` перечислены ошибки валидации. Исправьте указанные поля перед повторной отправкой.
+- `429`: в ответе нет JSON. Подождите перед повторной попыткой. В рабочей среде для всех методов покупки действует общий лимит в 90 запросов в минуту на аккаунт. Превышение блокирует покупки на 5 минут. Для остальных запросов, включая проверку статуса массовой покупки, действует отдельный лимит в 500 запросов в минуту.
+- `503`: сервис временно недоступен. Если в ответе есть заголовок `Retry-After`, подождите указанное время. При ошибке запроса на пополнение не отправляйте средства.

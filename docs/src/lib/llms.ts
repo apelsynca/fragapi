@@ -27,51 +27,58 @@ export function isDocsLanguage(lang: string) {
 
 const intro = `# FragAPI
 
-> FragAPI is an open-source HTTP API for automating fragment.com: buy Telegram Stars and Telegram Premium for any username, look up Telegram gift models, and top up a balance in TON. No KYC and no wallet seed phrase are needed; purchases are paid from a prepaid balance.
+> FragAPI is an open-source HTTP API for Fragment. Buy Telegram Stars and Premium by username, look up Telegram gift models and fund a prepaid USDT balance with USDT on TON or with TON.
 
 ## Basics
 
 - Base URL: \`${apiUrl}/v1\`. Sandbox environment: \`${sandboxApiUrl}/v1\`; its responses carry the \`X-Frag-Sandbox: 1\` header.
-- Auth: send \`Authorization: Bearer <API token>\` on every request. Tokens are created at ${dashboardUrl}/dashboard/api-tokens (a name and an expiry date). A token works for every endpoint below, except the few marked "dashboard session only".
-- Requests and responses are JSON with camelCase fields (\`showSender\`, \`transactionId\`).
-- Usernames are accepted as \`synca\`, \`@synca\` or \`https://t.me/synca\`.
-- Amounts, prices and the balance are in GRAM.
-- Purchases are charged to the account balance, with a commission of about 2% (1.8% plus the network fee). A purchase fails with \`InsufficientFunds\` when the balance is too low.
+- Auth: send \`Authorization: Bearer <API token>\`. Create a named token at ${dashboardUrl}/dashboard/api-tokens. Expiry is optional. \`GET /v1/deposits/\` requires a dashboard session, not an API token.
+- JSON fields use camelCase. In purchase bodies, \`username\` accepts a bare name, \`@name\` or a \`https://t.me/name\` URL. \`showSender\` defaults to \`false\`.
 
 ## Typical flow
 
-1. \`GET /v1/users/me\`: check the balance.
-2. If it is too low, \`POST /v1/deposits/ton?amount=<GRAM>\` (or \`/v1/deposits/ton/memo\`) and send a TON transfer to the returned address with the returned payload (or memo). The balance is credited once the transfer is seen.
-3. Optional: \`GET /v1/stars/recipient/{username}\` or \`GET /v1/premium/recipient/{username}\` to check that the user exists and can receive the purchase.
-4. \`POST /v1/stars/buy\` with \`{"username": "synca", "quantity": 50}\`, or \`POST /v1/premium/buy\` with \`{"username": "synca", "months": 3}\`. This is a real purchase: the response has the amount charged and the transaction id.
-5. \`GET /v1/transactions\`: history of purchases, paginated with \`page\` and \`limit\`.
+1. \`GET /v1/users/me\`: read \`balance\` in \`balanceCurrency\` (\`ton\` before migration, \`usdt\` afterwards). Wait for \`usdt\` before buying or depositing. \`owedBalance\` is outstanding USDT, not additional purchasing power. A restoration moves funds from \`owedBalance\` to \`balance\` without a deposit.
+2. If needed, request a deposit (see below). Check the available balance again before buying.
+3. Check the recipient with \`GET /v1/stars/recipient/{username}\` or \`GET /v1/premium/recipient/{username}\`.
+4. A real purchase uses \`POST /v1/stars/buy\` with \`{"username":"<username>","quantity":50}\` or \`POST /v1/premium/buy\` with \`{"username":"<username>","months":3}\`. Replace \`<username>\` with the verified recipient. Save \`transactionId\`, \`messageHash\` and \`amount\`. If the outcome is unclear, check history before retrying.
+5. \`GET /v1/transactions\`: read \`items\` and \`pagination\`. \`amount\` is the debit from \`balance\` in \`currency\` (older purchases may be in \`ton\`). \`commissionFromOwed\` is the separate USDT debit from \`owedBalance\`.
+
+For each purchase, including each successful bulk item, the service fee is calculated on the price plus a 0.03 USDT network fee. \`owedBalance\` covers the service fee first. Only the price, network fee and remaining service fee come from \`balance\`.
+
+## Deposits
+
+Pass \`amount\` in the query string, not a JSON body. Request fresh details for every transfer. Send the exact returned amount only once. Do not send funds on \`503\`.
+
+- USDT on TON: verify \`jettonMasterAddress\`. \`POST /v1/deposits/usdt/memo?amount=10\` returns an amount in USDT (truncated to six decimals). Send it to \`address\` with \`memo\` and a nonzero forward TON amount for notification.
+- \`POST /v1/deposits/usdt?amount=10\` returns \`amount\` in USDT base units. Send \`payload\` to your own USDT jetton wallet with \`tonAmount\` nanoTON for gas, not directly to \`destination\`.
+- TON: \`POST /v1/deposits/ton/memo?amount=1\` returns TON and a memo. \`POST /v1/deposits/ton?amount=1\` returns nanoTON and a payload. Both accept up to nine decimals in TON. Send to \`address\` and wait for the verified STON.fi swap. Do not resend while \`converting\`. The USDT credit is the actual swap receipt less estimated gas.
+- Dashboard history omits pending requests. \`amount\` is in the original \`currency\`; \`creditedAmount\` is the USDT credit, or null before settlement and for legacy TON credits.
 
 ## Limits
 
 - Stars: 50 to 10,000,000 per purchase.
 - Premium: 3, 6 or 12 months.
-- Bulk Stars: 1 to 100 recipients in \`POST /v1/stars/buy/bulk\`. It responds \`202\` right away; poll \`GET /v1/stars/buy/bulk/{id}\` until \`status\` is \`done\`, then read each item's \`result\` or \`error\`. Only the items that were bought are charged.
-- Rate limits: 500 requests per minute per account, and 90 per minute on the buy endpoints. Going over the buy limit blocks buying for 5 minutes.
+- Bulk Stars: 1 to 100 recipients in \`POST /v1/stars/buy/bulk\`. Send an \`items\` array of Stars purchase objects. It responds \`202\` right away; poll \`GET /v1/stars/buy/bulk/{id}\` through \`pending\` and \`charged\` until \`status\` is \`done\`, then read each item's \`result\` or \`error\`. Only the items that were bought are charged.
+- Production limits per account: 90 buy requests per minute across purchase endpoints and 500 other requests per minute, including bulk status polls. Going over the buy limit blocks buying for 5 minutes.
 - Lists are paginated: \`page\` starts at 1, \`limit\` is 10 by default and 100 at most.
 
 ## Errors
 
-Errors are \`{"error": "<name>", "detail": "<what went wrong>"}\`:
+Most API errors are \`{"error": "<name>", "detail": "<what went wrong>"}\`:
 
 - \`400 BadRequest\`: the request can't be done; \`detail\` says why.
 - \`400 InsufficientFunds\`: the balance is too low; \`detail\` has the amount needed.
-- \`401 Unauthorized\`: the token is missing, invalid or expired.
+- \`401 Unauthorized\`: missing, invalid or expired token. Missing scope also returns \`401\` (\`InsufficientScopeError\`).
 - \`404 ResourceNotFound\`: for example, a username that does not exist.
 - \`422 RequestValidationError\`: the request is malformed; \`detail\` is a list of field errors.
 - \`429\`: rate limited, with no JSON body. Retry later.
+- \`503\`: temporarily unavailable. Honor \`Retry-After\` if present.
 
-## Example
+## Example: check the balance without buying
 
 \`\`\`bash
-curl -X POST "${apiUrl}/v1/stars/buy" \\
-  -H "Authorization: Bearer $FRAGAPI_TOKEN" \\
-  -H "Content-Type: application/json" \\
-  -d '{"username": "synca", "quantity": 50}'
+curl "${apiUrl}/v1/users/me" \\
+  -H "Authorization: Bearer $FRAGAPI_TOKEN"
 \`\`\`
 
 ## Python SDK
@@ -90,7 +97,6 @@ async def main() -> None:
     fragapi = FragAPI(token="YOUR_API_TOKEN")
     me = await fragapi.get_me()
     print(me.balance)
-    await fragapi.buy_stars(username="synca", quantity=50)
 
 
 asyncio.run(main())

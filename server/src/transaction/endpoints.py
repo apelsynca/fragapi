@@ -16,7 +16,16 @@ router = APIRouter(
 )
 
 
-@router.get("", summary="Transactions list", description="Fragment transactions list")
+@router.get(
+    "",
+    summary="Transactions list",
+    description=(
+        "List purchases, newest first by default. `amount` is the debit from "
+        "`balance` in the transaction's `currency` (USDT for new purchases, TON "
+        "for some older purchases). `commissionFromOwed` is the service fee paid "
+        "from `owedBalance` in USDT, not included in `amount`."
+    ),
+)
 async def list_transactions(
     auth_subject: auth.TransactionsRead,
     pagination: PaginationParamsQuery,

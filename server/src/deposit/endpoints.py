@@ -50,7 +50,10 @@ async def request_usdt_tonconnect(
 @router.post(
     "/ton",
     summary="Request a TON deposit",
-    description="Send the exact TON amount and payload once. Credit is in USDT after verified swap settlement, less estimated gas.",
+    description=(
+        "Send the returned amount (a string in nanoTON) and payload to address once. "
+        "Credit is in USDT after verified swap settlement, less estimated gas."
+    ),
     responses=error_responses(400),
 )
 async def request_ton_deposit(
@@ -134,7 +137,13 @@ async def request_usdt_deposit_via_memo(
 @router.get(
     "/",
     summary="Deposits list",
-    description="List deposits. Amount is in the original currency. A converting TON deposit is not spendable. creditedAmount is USDT credited after fees; null before settlement or for legacy TON credits.",
+    description=(
+        "Requires a dashboard session. API tokens receive 401. Pending deposits are "
+        "omitted. `amount` is in the original `currency`. While a TON deposit is "
+        "`converting`, wait for settlement; do not send it again. `creditedAmount` "
+        "is the USDT credited after fees, or null before settlement and for legacy "
+        "TON credits."
+    ),
 )
 async def list_deposits(
     auth_subject: AuthorizeWebUser,

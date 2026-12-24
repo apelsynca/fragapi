@@ -1,4 +1,4 @@
-import { openapiUrl } from "./openapi";
+import { fetchDocument } from "./openapi";
 
 /**
  * Renders OpenAPI operations as Markdown, so the generated API pages (which
@@ -72,10 +72,7 @@ const MAX_DEPTH = 4;
 let cached: Promise<Document> | undefined;
 
 function loadDocument(): Promise<Document> {
-  cached ??= fetch(openapiUrl).then((res) => {
-    if (!res.ok) throw new Error(`OpenAPI spec responded ${res.status}`);
-    return res.json() as Promise<Document>;
-  });
+  cached ??= fetchDocument();
   // A failed load must not be cached forever.
   cached.catch(() => {
     cached = undefined;
@@ -377,6 +374,6 @@ export function renderOperation(doc: Document, ref: OperationRef): string {
     }
   }
 
-  out.push("## Example", curlExample(doc, ref));
+  if (!isDashboardOnly(operation)) out.push("## Example", curlExample(doc, ref));
   return out.join("\n\n");
 }

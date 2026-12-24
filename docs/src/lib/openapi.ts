@@ -1,11 +1,16 @@
 import { createOpenAPI } from "fumadocs-openapi/server";
 
-export const openapiUrl =
-  process.env.OPENAPI_URL || "https://api.fragapi.com/openapi.json";
+// Generated MDX uses this ID for both preload and rendering, even with a local spec.
+const documentId = "https://api.fragapi.com/openapi.json";
+const openapiUrl = process.env.OPENAPI_URL || documentId;
 
-// note: this is a server-side API
+export async function fetchDocument() {
+  const res = await fetch(openapiUrl);
+  if (!res.ok) throw new Error(`OpenAPI spec responded ${res.status}`);
+  return res.json();
+}
+
 export const openapi = createOpenAPI({
-  // the OpenAPI schema, you can also give it an external URL.
-  input: [openapiUrl],
+  input: { [documentId]: fetchDocument },
   proxyUrl: "/api/proxy",
 });

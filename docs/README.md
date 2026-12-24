@@ -20,8 +20,10 @@ bun run dev # http://localhost:5000
 ## API pages
 
 The pages read the spec from `OPENAPI_URL` (default
-`https://api.fragapi.com/openapi.json`), so an endpoint shows up only after
-the server with it is deployed.
+`https://api.fragapi.com/openapi.json`). Set it to the server's public schema
+URL for both generation and preview to test changes before deployment. Use a
+non-development schema: development also exposes private dashboard routes.
+Generated pages keep the production URL as their document ID.
 
 Titles and descriptions come from the spec: change `summary` / `description`
 on the server endpoint, not the `.mdx` file.

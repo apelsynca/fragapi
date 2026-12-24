@@ -1,12 +1,13 @@
 # FragAPI
 
-> FragAPI is an open-source HTTP API for automating fragment.com: buy Telegram Stars and Telegram Premium for any username, look up Telegram gift models, and top up a balance in TON. No KYC and no wallet seed phrase are needed; purchases are paid from a prepaid balance.
+> FragAPI is an open-source HTTP API for Fragment. Buy Telegram Stars and Premium by username, look up Telegram gift models and fund a prepaid USDT balance with USDT on TON or with TON.
 
 This site (fragapi.com) is the landing page and the dashboard. The documentation lives at https://docs.fragapi.com, which has its own llms.txt with a link to every page.
 
 - Base URL: `https://api.fragapi.com/v1`. Sandbox environment: `https://sandbox-api.fragapi.com/v1`.
 - Auth: send `Authorization: Bearer <API token>`. Tokens are created at https://fragapi.com/dashboard/api-tokens.
-- Purchases are charged to the account balance, with a commission of about 2% (1.8% plus the network fee).
+- Check `balance` and `balanceCurrency` via `GET /v1/users/me`. New purchases are in USDT. The service fee is calculated on the price plus the 0.03 USDT network fee. `owedBalance` covers the service fee first; `balance` pays the price, network fee and any uncovered service fee.
+- `GET /v1/transactions` reports `amount` in the transaction's `currency` separately from `commissionFromOwed` in USDT. Historical transactions may be in TON.
 - Limits, errors, the typical flow and every endpoint are described in the docs `llms.txt` below. Read it before writing code against the API.
 
 ## Docs
@@ -32,7 +33,6 @@ async def main() -> None:
     fragapi = FragAPI(token="YOUR_API_TOKEN")
     me = await fragapi.get_me()
     print(me.balance)
-    await fragapi.buy_stars(username="synca", quantity=50)
 
 
 asyncio.run(main())
