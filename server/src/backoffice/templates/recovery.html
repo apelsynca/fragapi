@@ -43,7 +43,7 @@
                 <td>{{ user.balance|usdt }}</td>
                 <td class="owed">{{ user.owed_balance|usdt }}</td>
                 <td>{{ restored|usdt }}</td>
-                <td><a class="action" href="{{ url_for('backoffice:recovery_user', user_id=user.id).path }}">{{ 'Restore' if user.owed_balance else 'History' }}</a></td>
+                <td><a class="action" href="{{ url_for('backoffice:recovery_review', user_id=user.id).path }}">Review</a> · <a class="action" href="{{ url_for('backoffice:recovery_user', user_id=user.id).path }}">{{ 'Restore' if user.owed_balance else 'History' }}</a></td>
               </tr>
             {% else %}
               <tr><td colspan="5">No matching accounts.</td></tr>

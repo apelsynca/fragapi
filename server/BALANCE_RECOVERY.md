@@ -131,6 +131,18 @@ until a recovery cutover; it cannot start a migration or initiate a wallet swap.
    cannot pay twice. After a timeout, check history before creating a new preview:
    a new preview is a separate payment instruction.
 
+## Investigate a disputed opening balance
+
+Pause bulk restorations and do not restore the disputed account. Search and
+filters do not exclude an account from a batch. Preserve the original records.
+Open **Balance recovery → Review** (`/backoffice/recovery/{user_id}/review`).
+Compare the original GRAM snapshot and rate to trusted pre-incident data. A
+small net activity difference may reflect historical float rounding or missing
+records. A zero difference does not prove a credit was legitimate. Verify each
+large recorded deposit by its transaction hash, amount and successful receipt at
+the wallet used at that time, independently of this database. An address change
+alone is not evidence of fraud. The review does not modify or freeze accounts.
+
 ## Restore a budget or percentage across users
 
 Apply `uv run alembic upgrade head` before deploying this version. The batch

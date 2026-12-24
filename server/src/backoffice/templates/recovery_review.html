@@ -1,0 +1,51 @@
+{% extends 'base.html' %}
+{% block title %}Balance review · {{ user.id }}{% endblock %}
+{% block content %}
+  <div class="overview-heading">
+    <h1>Balance review · {{ user.full_name }} <small>ID {{ user.id }}</small></h1>
+    <a href="{{ url_for('backoffice:recovery').path }}">Back to recovery</a>
+  </div>
+  <section class="panel recovery-note">
+    <h2>Opening balance</h2>
+    <p>{{ summary.original_ton|usdt }} GRAM × {{ summary.rate|usdt }} USDT/GRAM → <strong>{{ summary.initial_owed|usdt }} USDT</strong> (rounded up to six decimals)</p>
+    <p>Restoration receipts: {{ summary.restored|usdt }} USDT · Currently owed: {{ summary.owed_balance|usdt }} USDT</p>
+    {% if summary.initial_owed - summary.restored != summary.owed_balance %}
+      <p class="warning">Current debt does not reconcile with restoration receipts. Pause restorations.</p>
+    {% endif %}
+    <dl class="transfer">
+      <div><dt>Recorded deposits (GRAM)</dt><dd>{{ summary.deposits|usdt }}</dd></div>
+      <div><dt>Recorded purchases (GRAM)</dt><dd>{{ summary.purchases|usdt }}</dd></div>
+      <div><dt>Snapshot minus net activity (GRAM)</dt><dd>{{ gap|usdt }}</dd></div>
+    </dl>
+    <p>Only legacy GRAM activity is included. Missing history, corrections or old floating-point rounding can cause differences.</p>
+    <p class="warning">Database records do not prove receipt. Check the transaction hash, amount and destination against the wallet used at the time before restoring funds.</p>
+  </section>
+  <section class="ranking" id="deposits">
+    <div class="ranking-header"><h2>Completed legacy deposits</h2><p>Largest first · Read only</p></div>
+    <div class="panel table-wrap">
+      <table aria-label="Legacy deposits">
+        <thead><tr><th>Created (UTC)</th><th>Deposit (GRAM)</th><th>Linked amount (GRAM)</th><th>Recorded destination</th><th>Recorded transaction hash</th><th>Deposit ID</th></tr></thead>
+        <tbody>
+          {% for item in deposits %}
+            <tr>
+              <td>{{ item.row.created_at.strftime('%Y-%m-%d %H:%M:%S') }}</td>
+              <td>{{ item.row.amount|usdt }}</td>
+              <td>{{ item.recorded|usdt if item.recorded is not none else 'Missing' }}</td>
+              <td>{{ item.row.to_address or 'Missing' }}{% if item.row.to_address and not item.current_wallet %}<br><span class="warning">Different from current wallet</span>{% endif %}</td>
+              <td>{{ item.row.hash or 'Missing' }}</td><td>{{ item.row.id }}</td>
+            </tr>
+          {% else %}
+            <tr><td colspan="6">No completed legacy deposits on this page.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if page > 1 or has_next %}
+      <nav class="pagination" aria-label="Deposit pages">
+        {% if page > 1 %}<a href="?page={{ page-1 }}#deposits">Previous</a>{% endif %}
+        Page {{ page }}
+        {% if has_next %}<a href="?page={{ page+1 }}#deposits">Next</a>{% endif %}
+      </nav>
+    {% endif %}
+  </section>
+{% endblock %}

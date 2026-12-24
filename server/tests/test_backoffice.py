@@ -423,7 +423,7 @@ def confirmation(page):
 
 @pytest.mark.asyncio
 async def test_recovery_access_and_inactive_state(office):
-    for path in (RECOVERY, ALICE):
+    for path in (RECOVERY, ALICE, ALICE + "/review"):
         assert (await office.get(path)).headers["location"] == LOGIN
     for action in ("preview", "confirm"):
         assert (await office.post(f"{ALICE}/{action}")).headers["location"] == LOGIN
@@ -724,3 +724,93 @@ async def test_bulk_invalid_or_stale_previews(recovery_office, session, store):
     form["csrf"] = csrf(await client.get(BULK))
     assert (await client.post(BULK + "/confirm", data=form)).status_code == 409
     assert await session.scalar(select(BalanceRestoration)) is None
+
+
+@pytest.mark.asyncio
+async def test_review_legacy_sources(office, save_fixture, session):
+    user = User(id=101, first_name="Sample", balance=Decimal("4181974610.472"))
+    await save_fixture(user)
+    chain = await create_ton_transaction(
+        save_fixture, amount=1, hash="review-chain-hash"
+    )
+    chain.nano_amount = 4_181_974_611_472_000_000
+    chain.to_address = "0:" + "1" * 64
+    await save_fixture(
+        Deposit(
+            user=user,
+            amount=4181974611.472,
+            hash="private-ref",
+            ton_transaction=chain,
+            status=DepositStatus.completed,
+        )
+    )
+    await create_transaction(
+        save_fixture,
+        user,
+        await create_ton_transaction(save_fixture),
+        amount=1,
+        currency=Currency.ton,
+    )
+    await apply_recovery(
+        session,
+        rate=Decimal("1.25"),
+        verified={101: user.balance},
+        expected_owed=Decimal("5227468263.09"),
+    )
+    await sign_in(office)
+    page = await office.get(ALICE + "/review")
+    assert page.status_code == 200
+    assert "4,181,974,610.472 GRAM × 1.25 USDT/GRAM" in page.text
+    assert "5,227,468,263.09 USDT" in page.text
+    assert page.text.count("4,181,974,611.472") == 3
+    assert "review-chain-hash" in page.text
+    assert "private-ref" not in page.text
+    assert "Different from current wallet" in page.text
+    assert "Snapshot minus net activity (GRAM)</dt><dd>0.00" in page.text
+    assert "Confirm restoration" not in page.text
+    assert user.balance == 0
+    assert user.owed_balance == Decimal("5227468263.09")
+
+
+@pytest.mark.asyncio
+async def test_review_separates_accounts_and_usdt(
+    recovery_office, session, save_fixture, monkeypatch
+):
+    monkeypatch.setattr("src.backoffice.recovery_review.PAGE_SIZE", 1)
+    user = await session.get(User, 101)
+    for i, fields in enumerate(
+        [
+            {"amount": 2},
+            {"amount": 3},
+            {"amount": 40, "credited_amount": 70},
+            {"amount": 50, "currency": Currency.usdt},
+            {"amount": 60, "user_id": 102},
+            {"amount": 70, "status": DepositStatus.pending},
+        ]
+    ):
+        data = {
+            "user_id": 101,
+            "hash": str(i),
+            "status": DepositStatus.completed,
+            **fields,
+        }
+        await save_fixture(Deposit(**data))
+    await create_transaction(
+        save_fixture,
+        user,
+        await create_ton_transaction(save_fixture),
+        amount=200,
+        currency=Currency.usdt,
+    )
+    assert ALICE + "/review" in (await recovery_office.get(RECOVERY)).text
+    page = await recovery_office.get(ALICE + "/review")
+    assert page.status_code == 200
+    assert "Recorded deposits (GRAM)</dt><dd>5.00" in page.text
+    assert "Snapshot minus net activity (GRAM)</dt><dd>3.000001" in page.text
+    assert "<td>3.00</td>" in page.text
+    assert "Missing" in page.text
+    assert "?page=2#deposits" in page.text
+    page = await recovery_office.get(ALICE + "/review?page=2")
+    assert "<td>2.00</td>" in page.text
+    assert "Next" not in page.text
+    assert (await recovery_office.get(RECOVERY + "/103/review")).status_code == 404

@@ -20,6 +20,7 @@ from fastapi.responses import RedirectResponse
 from sqlalchemy import func, select
 
 from src.backoffice import auth
+from src.backoffice.recovery_review import review_account
 from src.backoffice.stats import PAGE_SIZE
 from src.backoffice.views import templates
 from src.balance_migration.service import balance_migration
@@ -181,6 +182,22 @@ async def recovery_user(
         await account(session, user_id),
         page=page,
         receipt=receipt,
+    )
+
+
+@router.get("/{user_id}/review")
+async def recovery_review(
+    request: Request,
+    session: DB,
+    csrf: Admin,
+    user_id: UserID,
+    page: Page = 1,
+) -> Response:
+    user = await account(session, user_id)
+    return templates.TemplateResponse(
+        request,
+        "recovery_review.html",
+        {"user": user, "csrf": csrf, **await review_account(session, user_id, page)},
     )
 
 
