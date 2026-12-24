@@ -79,7 +79,7 @@ class Settings(BaseSettings):
     POSTGRES_HOST: str = "127.0.0.1"
     POSTGRES_PORT: int = 5432
     DATABASE_POOL_SIZE: int = 5
-    DATABASE_POOL_RECYCLE_SECONDS: int = 600  # 10 minutes
+    DATABASE_POOL_RECYCLE_SECONDS: int = 600
     DATABASE_COMMAND_TIMEOUT_SECONDS: float = 30.0
 
     # Telegram Bot

@@ -26,7 +26,6 @@ export async function fetchRepositoryInfo({
   token,
   baseUrl = 'https://api.github.com',
   fetchOptions = {
-    // default revalidate options for Next.js (optional)
     next: {
       revalidate: 60,
     },
@@ -56,9 +55,6 @@ export async function fetchRepositoryInfo({
   };
 }
 
-/**
- * Uses compact notation (e.g., 1.5K, 2.3M).
- */
 const formatterOptions: Intl.NumberFormatOptions = {
   notation: 'compact',
   maximumFractionDigits: 1,

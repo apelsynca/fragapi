@@ -6,10 +6,6 @@ import DemoTransactions from './DemoTransactions'
 import { useDemoLoop } from './useDemoLoop'
 import { m } from '#/paraglide/messages'
 
-/**
- * The dashboard, rebuilt as live markup on scripted data: API requests go out
- * and the balance, chart and transactions react to them.
- */
 export default function HeroDemo() {
   const { ref, state, send } = useDemoLoop<HTMLDivElement>()
 

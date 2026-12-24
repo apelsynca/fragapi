@@ -26,7 +26,6 @@ class TonDepositPayload:
         return base64.b64encode(payload_boc).decode("utf-8")
 
     def get_memo(self) -> str:
-        """Get memo (comment) for payload"""
         return self.COMMENT_TEMPLATE.format(self.ref_hash)
 
     @classmethod
@@ -45,7 +44,7 @@ class TonDepositPayload:
 
     @classmethod
     def from_comment(cls, text: str | None) -> Self:
-        if not isinstance(text, str) or not text:  # string + non-empty
+        if not isinstance(text, str) or not text:
             raise ValueError("no comment text")
 
         match = re.match(pattern=cls.COMMENT_PATTERN, string=text)

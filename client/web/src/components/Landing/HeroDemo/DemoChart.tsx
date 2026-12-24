@@ -12,7 +12,6 @@ const SERIES: { kind: PurchaseKind; label: string; color: string }[] = [
   { kind: 'premium', label: 'Premium', color: 'var(--chart-2)' },
 ]
 
-/** Step line through the points: a flat run per point, as the dashboard draws it. */
 function stepLine(chart: ChartPoint[], kind: PurchaseKind) {
   return chart
     .map((point, index) => {

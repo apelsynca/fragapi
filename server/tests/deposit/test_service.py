@@ -107,7 +107,6 @@ async def test_complete_ton_before_migration_credits_ton_and_cannot_call_twice(
     assert deposit.credited_amount is None  # credited in GRAM, not USDT
     enqueue_new_deposit_admin_log_task_mock.assert_called_once_with(deposit=deposit)
 
-    # And
     deposit.status = DepositStatus.pending
     with pytest.raises(FragError, match="Deposit already has transaction"):
         await deposit_service.complete_ton(

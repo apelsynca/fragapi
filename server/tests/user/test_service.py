@@ -31,7 +31,6 @@ async def test_creates_from_tg_user(
     assert user.username == "homocitrus"
     assert user.balance == 0
 
-    # and
     enqueue_task_mock.assert_called_once_with(
         admin_telegram_log_send,
         text=texts.NEW_USER_LOG.format(

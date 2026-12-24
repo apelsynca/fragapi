@@ -4,7 +4,6 @@ import { ThemeProvider } from '#/components/theme-provider'
 import { statsTotalsOptions } from '#/lib/queries'
 
 export const Route = createFileRoute('/')({
-  // NOTE: here we are forcing dark theme for the landing page.
   loader: ({ context }) =>
     context.queryClient.ensureQueryData(statsTotalsOptions()),
   component: () => <IndexRoute />,

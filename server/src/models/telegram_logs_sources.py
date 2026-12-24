@@ -17,4 +17,4 @@ class TelegramLogsSource(RecordModel):
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
     user: Mapped["User"] = relationship("User", back_populates="telegram_logs_sources")
 
-    __table_args__ = (UniqueConstraint("chat_id", "user_id"),)  # name default
+    __table_args__ = (UniqueConstraint("chat_id", "user_id"),)

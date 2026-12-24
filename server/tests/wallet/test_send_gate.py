@@ -124,14 +124,12 @@ async def test_reservation_survives_response_loss():
                     raise ConnectionError("response lost")
                 return result
 
-            # Temporarily patch eval to simulate connection drop
             redis.eval = failing_eval
 
             # First attempt: connection drops after Redis applies
             with pytest.raises(ConnectionError, match="response lost"):
                 await gate.reserve_seqno(5)
 
-            # Restore original eval
             redis.eval = original_eval
 
             # Despite exception, reservation was applied
@@ -159,11 +157,9 @@ async def test_cleanup_releases_reservation_on_pre_broadcast_failure():
             released = await gate.release_seqno_if_owned(7)
             assert released is True
 
-            # Reservation should be cleared
             assert await redis.get(gate.pending_key) is None
             assert await redis.get(gate.pending_owner_key) is None
 
-        # Next attempt can reserve the same seqno
         async with gate.attempt():
             await gate.reserve_seqno(7)
             assert await redis.get(gate.pending_key) == "7"

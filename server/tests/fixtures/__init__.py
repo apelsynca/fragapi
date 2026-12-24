@@ -10,5 +10,4 @@ from tests.fixtures.ton_connect import *
 from tests.fixtures.usdt import *
 from tests.fixtures.worker import *
 
-# Quiet down external libraries during testing
 logging.getLogger("asyncio").setLevel(logging.INFO)

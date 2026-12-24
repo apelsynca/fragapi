@@ -216,7 +216,6 @@ def enqueue_bulk_transaction_admin_log_tasks(transactions: list[Transaction]) ->
 
 
 def _recipient_chunks(lines: list[str]) -> list[str]:
-    """Numbers the lines and joins them into per-message blocks."""
     numbered = [f"{number}. {line}" for number, line in enumerate(lines, start=1)]
     return [
         "\n".join(numbered[start : start + BULK_LINES_PER_MESSAGE])

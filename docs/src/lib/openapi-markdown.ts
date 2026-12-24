@@ -162,7 +162,6 @@ function constraints(schema: Schema): string[] {
   return out;
 }
 
-/** The object schema whose fields are worth listing under a field, if any. */
 function nestedObject(doc: Document, schema: Schema): Schema | undefined {
   const target = resolve(doc, schema);
   if (target.properties) return target;

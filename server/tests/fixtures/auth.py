@@ -50,7 +50,6 @@ def pytest_generate_tests(metafunc: pytest.Metafunc) -> None:
     if "auth_subject" in metafunc.fixturenames:
         pytest_params = []
 
-        # The test is decorated with the `auth` marker
         auth_marker = metafunc.definition.get_closest_marker("auth")
         if auth_marker is not None:
             args: tuple[Any, ...] = auth_marker.args

@@ -168,7 +168,6 @@ async def test_process_calls_transfer(
 
     wallet_manager_mock.get_wallet_for_usdt_transfer.return_value = wallet_mock
 
-    # When
     await fragment_transaction_process(
         transaction_id=valid_transaction.id,
         tc_transaction=valid_tc_transaction,
@@ -176,7 +175,6 @@ async def test_process_calls_transfer(
         wallet_manager=wallet_manager_mock,
     )
 
-    # Then
     padded_payload = tc_msg.payload + "=" * (-len(tc_msg.payload) % 4)
     body = Cell.one_from_boc(padded_payload)
 
@@ -542,7 +540,7 @@ async def test_log_right_new_users(
 ) -> None:
     yesterday_dt = utc_now() - timedelta(days=1)
 
-    for _ in range(3):  # create unique users
+    for _ in range(3):
         user = User(
             first_name=rstr("Mock"), username=rstr("test_"), created_at=yesterday_dt
         )

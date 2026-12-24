@@ -9,7 +9,6 @@ import { siteUrl } from "./site";
 const attr = (tag: string, name: string) =>
   new RegExp(`\\s${name}="([^"]*)"`).exec(tag)?.[1];
 
-/** `<PythonIcon /> example.py` -> `example.py` */
 const stripIcons = (text: string) => text.replace(/<\w+\s*\/>/g, "").trim();
 
 function inline(line: string) {
@@ -32,7 +31,6 @@ export function cleanMarkdown(text: string): string {
     const line = raw.trimStart();
     const indent = raw.length - line.length;
 
-    // Code is copied as is, minus the indentation of the JSX around it.
     if (fenceIndent !== undefined) {
       out.push(raw.slice(Math.min(indent, fenceIndent)));
       if (line.startsWith("```")) fenceIndent = undefined;
@@ -93,7 +91,6 @@ export function cleanMarkdown(text: string): string {
       continue;
     }
 
-    // Any other line that is only a tag: layout wrappers, images, icons.
     if (/^<\/?[A-Za-z][\w.]*(\s[^]*)?>$/.test(line) && !/^<(b|i)>/.test(line))
       continue;
 

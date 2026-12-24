@@ -89,14 +89,12 @@ class _Authenticator:
         if subject_type not in self.allowed_subjects:
             auth_subject = AuthSubject(Anonymous(), set(), None)
 
-        # Anon
         if is_anonymous(auth_subject):
             if Anonymous in self.allowed_subjects:
                 return auth_subject  # pyright: ignore[reportReturnType]
             else:
                 raise Unauthorized()
 
-        # No required scopes
         if not self.required_scopes:
             return auth_subject
 

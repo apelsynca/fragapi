@@ -36,7 +36,7 @@ class AuthSubject[S]:
                 return f"user:{self.subject.id}"
             case Anonymous():
                 return "anonymous"
-        raise  # JIC
+        raise
 
     @cached_property
     def rate_limit_group(self) -> RateLimitGroup:

@@ -52,7 +52,7 @@ def tonapi_rest_client_mock(mocker: MockerFixture) -> MagicMock:
     mock_rest.__aenter__.return_value = mock_client
     mock_rest.__aexit__.return_value = None
 
-    return mock_client  # important
+    return mock_client
 
 
 @pytest.fixture
@@ -170,7 +170,6 @@ async def test_logs_on_get_tx_not_found_and_does_not_call(
         TONAPINotFoundError(status=404, message="Not found or smth")
     )
 
-    # When
     with pytest.raises(FragError) as error:
         await tonapi_service.process_webhook_acc_tx(
             session=session, webhook_message=valid_webhook_message
@@ -200,7 +199,6 @@ async def test_logs_on_get_tx_bad_request_and_does_not_call(
         TONAPIBadRequestError(status=400, message="Bad request")
     )
 
-    # When
     await tonapi_service.process_webhook_acc_tx(
         session=session, webhook_message=webhook_message
     )
@@ -224,7 +222,6 @@ async def test_logs_on_get_tx_any_error_and_does_not_call(
     exc = Exception("Random exception")
     tonapi_rest_client_mock.blockchain.get_transaction.side_effect = exc
 
-    # When
     with pytest.raises(FragError) as error:
         await tonapi_service.process_webhook_acc_tx(
             session=session, webhook_message=valid_webhook_message
@@ -245,7 +242,7 @@ async def test_old_delivery_is_still_processed(
     tonapi_rest_client_mock: MagicMock,
     transaction_service_mock: MagicMock,
 ) -> None:
-    ref_hash = token_urlsafe(12)  # Random hashik
+    ref_hash = token_urlsafe(12)
 
     webhook_message = get_webhook_message(
         event_type="account_tx",
@@ -272,7 +269,6 @@ async def test_old_delivery_is_still_processed(
         return_value=TonDepositPayload(ref_hash),
     )
 
-    # Doing shi
     await tonapi_service.process_webhook_acc_tx(
         session=session, webhook_message=webhook_message
     )

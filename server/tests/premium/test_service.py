@@ -139,7 +139,6 @@ async def test_buy_returns_good(
 
     transaction_service.send_from_tc.return_value = transaction
 
-    # When
     prem_buy_response = await premium_service.buy(
         session=session,
         user=user,

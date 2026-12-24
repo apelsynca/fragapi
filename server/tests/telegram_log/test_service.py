@@ -18,7 +18,6 @@ async def test_create_creates(session: AsyncSession, user: User) -> None:
     assert tg_logs_source.user == user
     assert tg_logs_source.chat_id == "9919"
 
-    # test created really
     second_tg_logs_source = await session.get_one(TelegramLogsSource, tg_logs_source.id)
     assert second_tg_logs_source.user == user
     assert second_tg_logs_source.chat_id == "9919"
@@ -49,7 +48,6 @@ async def test_set_source_chat_id_if_empty_before_but_other_sources(
         session=session, user=user_second, chat_id="anyChatId"
     )
 
-    # just for safety lol
     stmt = select(TelegramLogsSource).where(TelegramLogsSource.user == user)
     telegram_logs_sources = (await session.scalars(stmt)).unique().all()
     assert len(telegram_logs_sources) == 0
@@ -80,7 +78,6 @@ async def test_set_source_chat_id_if_non_empty_before(
         session=session, user=user, chat_id="someKindOfChatId"
     )
 
-    # 1 - then
     stmt = select(TelegramLogsSource).where(TelegramLogsSource.user == user)
     telegram_logs_sources = (await session.scalars(stmt)).unique().all()
     assert len(telegram_logs_sources) == 1

@@ -29,7 +29,6 @@ export type DemoPhase = 'idle' | 'sending' | 'done'
 
 export interface DemoState {
   phase: DemoPhase
-  /** Index of the purchase the API panel is showing. */
   step: number
   rows: DemoRow[]
   balance: number
@@ -155,7 +154,6 @@ export const initialDemoState: DemoState = {
 function addToChart(chart: ChartPoint[], purchase: DemoPurchase) {
   const last = chart[chart.length - 1]
 
-  // A full last bucket rolls the chart over to a new day.
   if (last[purchase.kind] + purchase.amount > CHART_MAX * 0.9) {
     const day = { stars: 0, premium: 0, [purchase.kind]: purchase.amount }
     return [...chart.slice(1), day]

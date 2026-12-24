@@ -31,7 +31,6 @@ function Field({
   )
 }
 
-/** The request the demo is about to send, and the response it got back. */
 export default function DemoApiPanel({
   state,
   onSend,

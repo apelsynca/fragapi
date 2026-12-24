@@ -19,7 +19,7 @@ from tests.integrations.fragment.helpers import MockClient
 async def test_raises_if_api_request_without_session(
     rest_client: FragmentRestClient, mocker: MockerFixture
 ) -> None:
-    rest_client.last_session_check = time() + 9999  # no matter
+    rest_client.last_session_check = time() + 9999
     rest_client.session_storage.session = None
     ensure_session_spy = mocker.spy(rest_client, "_is_correct_session_tokens")
 

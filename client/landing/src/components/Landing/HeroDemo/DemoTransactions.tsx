@@ -4,7 +4,6 @@ import type { DemoRow } from './demoState'
 import { Card } from '#/components/ui/card'
 import { cn } from '#/lib/utils'
 
-/** Mirrors the columns of the real transactions table. */
 export default function DemoTransactions({ rows }: { rows: DemoRow[] }) {
   return (
     <Card aria-hidden className="shrink-0 gap-0 py-0">

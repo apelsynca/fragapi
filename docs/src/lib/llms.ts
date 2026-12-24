@@ -149,7 +149,6 @@ function listTree(
   return out;
 }
 
-/** `llms.txt`: what the service is, plus a link to every page as Markdown. */
 export async function buildLLMsIndex() {
   const { operations } = await loadOperations();
   const out = [intro];
@@ -179,9 +178,7 @@ export async function buildLLMsIndex() {
   return out.join("\n\n") + "\n";
 }
 
-/** `llms-full.txt`: the intro and every page of one language in one file. */
 export async function buildLLMsFull(lang: string) {
-  // Guides first, then the API reference, in sidebar order.
   const pages = source.getPages(lang);
   const order = new Map<string, number>();
   const visit = (nodes: Node[]) => {

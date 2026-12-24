@@ -15,7 +15,6 @@ API_TOKEN_PREFIX = "fg_"
 
 
 def generate_api_token() -> str:
-    """Create new api token string"""
     return generate_token(prefix=API_TOKEN_PREFIX)
 
 

@@ -48,7 +48,6 @@ async def test_login_creates_user_session(session: AsyncSession, user: User) -> 
     message = MagicMock(spec=Message)
     message.answer = AsyncMock()
 
-    # when
     await login(message=message, session=session, user=user)
 
     user_session = await session.scalar(
@@ -78,7 +77,6 @@ async def test_expires(session: AsyncSession, user: User) -> None:
     message = MagicMock(spec=Message)
     message.answer = AsyncMock()
 
-    # when
     await login(message=message, session=session, user=user)
 
     user_session = await session.scalar(

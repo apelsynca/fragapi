@@ -1,11 +1,9 @@
 import { useEffect, useRef } from 'react'
 
-/** Sparse to dense; a cell's value picks its character. */
 const RAMP = ' :-=+*#%@'
 const CELL_X = 12
 const CELL_Y = 18
 const FRAME_MS = 1000 / 12
-/** Frame interval while the intro or the pointer trail is animating. */
 const ACTIVE_FRAME_MS = 1000 / 30
 const MAX_PIXEL_RATIO = 2
 
@@ -13,12 +11,9 @@ const MAX_PIXEL_RATIO = 2
 const POINTER_RADIUS = 110
 /** How quickly the highlight catches up with the pointer, per 30 fps frame. */
 const POINTER_EASE = 0.22
-/** Time constant of the trail the pointer leaves behind. */
 const TRAIL_FADE_MS = 380
-/** Above this a cell is drawn bold, in the strong colour. */
 const STRONG_THRESHOLD = 0.25
 
-/** Length of the reveal that sweeps out from the top centre on load. */
 const INTRO_MS = 1800
 /** Width of the reveal's leading edge, as a fraction of the sweep. */
 const INTRO_FRONT = 0.22
@@ -41,7 +36,6 @@ function smoothstep(from: number, to: number, value: number) {
   return t * t * (3 - 2 * t)
 }
 
-/** Stable pseudo-random number (0–1) for a cell. */
 function hash(column: number, row: number) {
   const value = Math.sin(column * 12.9898 + row * 78.233) * 43758.5453
   return value - Math.floor(value)
@@ -63,7 +57,6 @@ function density(
   height: number,
   time: number,
 ) {
-  // Faint horizontal bands everywhere.
   const bands =
     0.1 +
     0.2 *
@@ -89,12 +82,6 @@ function density(
   return Math.min(1, bands + blobs * (0.5 + 0.5 * grain))
 }
 
-/**
- * Drifting field of characters behind the hero. Drawn in the element's text
- * colour; cells near the pointer, and on the leading edge of the reveal that
- * plays on load, turn denser and bold in `--field-strong`. Pauses while off
- * screen and holds a single frame when motion is reduced.
- */
 export default function HeroField({ className }: { className?: string }) {
   const ref = useRef<HTMLCanvasElement>(null)
 
@@ -115,7 +102,6 @@ export default function HeroField({ className }: { className?: string }) {
     let frame = 0
     let lastDraw = -Infinity
     let visible = true
-    /** Still animating faster than the idle drift needs. */
     let active = true
     let introStart: number | null = null
 
@@ -239,7 +225,6 @@ export default function HeroField({ className }: { className?: string }) {
                 INTRO_FRONT,
             )
             if (reveal === 0) continue
-            // Peaks halfway through a cell's reveal: the bright leading edge.
             const edge = 4 * reveal * (1 - reveal)
             value *= reveal * reveal * (3 - 2 * reveal)
             highlight = Math.max(highlight, edge * Math.min(1, value * 4))

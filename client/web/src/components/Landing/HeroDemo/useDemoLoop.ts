@@ -6,7 +6,6 @@ const SENDING_MS = 900
 const DONE_MS = 2800
 
 /**
- * Drives the demo: a request goes out, lands, and the next one is queued.
  * Requests fire on their own only while the demo is on screen and motion is
  * allowed; `send` fires one by hand either way.
  */

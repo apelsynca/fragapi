@@ -231,7 +231,6 @@ body,
   min-height: 100%;
 }
 
-/* clear variant */
 @layer base {
   * {
     @apply border-border;

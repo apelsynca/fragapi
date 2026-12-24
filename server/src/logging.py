@@ -103,7 +103,6 @@ class Logging[RendererType]:
                         "level": level,
                         "propagate": False,
                     },
-                    # Propagate third-party loggers to the root one
                     **{
                         logger: {
                             "handlers": [],

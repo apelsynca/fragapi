@@ -29,7 +29,6 @@ function StatTile({
   )
 }
 
-/** Compact take on `DashboardStats`, sized for the hero window. */
 export default function DemoStats({ state }: { state: DemoState }) {
   const allTime = <p className="text-muted-foreground truncate">За все время</p>
 

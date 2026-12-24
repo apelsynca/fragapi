@@ -5,7 +5,7 @@ from src.config import settings
 from src.kit.jetton import USDT_DECIMALS
 
 # Gas of a USDT jetton transfer (~0.02 GRAM, the rest of attached GRAM returns)
-USDT_NETWORK_FEE = 0.03  # in USDT
+USDT_NETWORK_FEE = 0.03
 
 
 class PurchaseDebit(NamedTuple):
@@ -32,11 +32,9 @@ class FeeCalculator:
         return settings.API_PRICE_MARKUP
 
     def with_network_fee(self, amount: float) -> float:
-        """Amount plus the blockchain fee."""
         return amount + self.network_fee
 
     def with_markup(self, amount: float) -> float:
-        """Amount plus the API markup."""
         return amount * (1 + self.markup)
 
     def split_debit(self, amount: Decimal, owed_balance: Decimal) -> PurchaseDebit:
