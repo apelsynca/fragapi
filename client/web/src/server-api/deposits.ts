@@ -4,15 +4,48 @@ import { verifySession } from '../lib/auth'
 import type { TonConnectMessage } from '#/server-api/models/message'
 import type { ListResource } from './models/misc'
 import type { Deposit } from './models/deposits'
+import { depositAmount } from '#/lib/money'
 
-export const requestTonPayment = createServerFn({ method: 'POST' })
-  .validator((amount: number) => amount)
+interface DepositOptions {
+  minUsdt: number
+  minTon: number
+  usdtGasTon: number
+}
+
+export const fetchDepositOptions = createServerFn({ method: 'GET' }).handler(
+  async () => {
+    const token = await verifySession()
+    return apiRequest<DepositOptions>({
+      method: 'GET',
+      endpoint: '/deposits/options',
+      token,
+    })
+  },
+)
+
+interface PaymentRequest {
+  amount: string
+  currency: string
+  owner: string
+}
+
+export const requestPayment = createServerFn({ method: 'POST' })
+  .validator(({ amount, currency, owner }: PaymentRequest) => {
+    if (currency !== 'ton' && currency !== 'usdt')
+      throw new Error('Unsupported currency')
+    const value = depositAmount(amount, currency)
+    if (!value || !/^0:[0-9a-f]{64}$/i.test(owner))
+      throw new Error('Invalid deposit')
+    return { amount: value, currency, owner }
+  })
   .handler(async ({ data }) => {
     const token = await verifySession()
-
-    return await apiRequest<TonConnectMessage>({
+    const params = new URLSearchParams({ amount: data.amount })
+    const usdt = data.currency === 'usdt'
+    if (usdt) params.set('owner', data.owner)
+    return apiRequest<TonConnectMessage>({
       method: 'POST',
-      endpoint: `/deposits/ton?amount=${data}`,
+      endpoint: `/deposits/${usdt ? 'usdt/tonconnect' : 'ton'}?${params}`,
       token,
     })
   })

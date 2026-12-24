@@ -1,6 +1,4 @@
-import { TON_RATE } from './demoState'
 import type { DemoState } from './demoState'
-import { GramIcon } from '#/components/icons/GramIcon'
 import { Card } from '#/components/ui/card'
 import { useCountUp } from '#/hooks/useCountUp'
 import { m } from '#/paraglide/messages'
@@ -24,14 +22,9 @@ function StatTile({
   return (
     <Card className="gap-2 px-4">
       <p className="text-muted-foreground truncate">{name}</p>
-      <div>
-        <p className="flex items-center gap-1.5 text-2xl font-semibold tabular-nums">
-          {shown.toFixed(2)} <GramIcon size={20} />
-        </p>
-        <p className="text-muted-foreground font-medium tabular-nums">
-          ~${(shown * TON_RATE).toFixed(2)}
-        </p>
-      </div>
+      <p className="text-xl font-semibold tabular-nums">
+        {shown.toFixed(2)} <span className="text-sm">USDT</span>
+      </p>
       {children}
     </Card>
   )

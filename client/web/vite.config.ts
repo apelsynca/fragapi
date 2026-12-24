@@ -1,4 +1,4 @@
-import { paraglideVitePlugin } from '@inlang/paraglide-js'
+import { translations } from './translations'
 import { devtools } from '@tanstack/devtools-vite'
 import { defineConfig } from 'vite'
 import { nitro } from 'nitro/vite'
@@ -14,21 +14,7 @@ const config = defineConfig({
   plugins: [
     devtools(),
     tanstackStart(),
-    paraglideVitePlugin({
-      project: './project.inlang',
-      outdir: './src/paraglide',
-      cookieName: 'PARAGLIDE_LOCALE',
-      strategy: ['url', 'cookie', 'preferredLanguage', 'baseLocale'],
-      urlPatterns: [
-        {
-          pattern: '/',
-          localized: [
-            ['ru', '/ru'],
-            ['en', '/en'],
-          ],
-        },
-      ],
-    }),
+    translations(),
     tailwindcss(),
     nitro(),
     viteReact(),

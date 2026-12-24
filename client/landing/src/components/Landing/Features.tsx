@@ -30,7 +30,7 @@ export default function Features() {
     },
     {
       icon: WalletIcon,
-      title: 'Пополнение в TON',
+      title: 'Пополнение в USDT и TON',
       text: 'Пополняйте баланс напрямую из кошелька или обычным переводом с memo.',
       chip: 'POST /v1/deposits/ton',
     },

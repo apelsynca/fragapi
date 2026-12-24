@@ -7,7 +7,7 @@ import {
   StarIcon,
 } from 'lucide-react'
 import type { FragmentTransaction } from '#/server-api/models/transactions'
-import { GramRoundedIcon } from '../icons/GramRoundedIcon'
+import { formatMoney } from '#/lib/money'
 import { m } from '#/paraglide/messages'
 import {
   DropdownMenu,
@@ -59,7 +59,7 @@ export const columns: ColumnDef<FragmentTransaction>[] = [
     header: m.amount(),
     cell: ({ row }) => (
       <span className="flex items-center gap-1.5 [&_svg]:size-3.5 font-medium">
-        {parseFloat(row.original.amount.toFixed(2))} <GramRoundedIcon />
+        {formatMoney(row.original.amount, row.original.currency)}
       </span>
     ),
   },

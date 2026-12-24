@@ -1,7 +1,6 @@
 import { MoonIcon, StarIcon } from 'lucide-react'
 import { isNewRow, rowTime } from './demoState'
 import type { DemoRow } from './demoState'
-import { GramRoundedIcon } from '#/components/icons/GramRoundedIcon'
 import { Card } from '#/components/ui/card'
 import { cn } from '#/lib/utils'
 
@@ -38,7 +37,7 @@ export default function DemoTransactions({ rows }: { rows: DemoRow[] }) {
               >
                 <td>
                   <span className="flex items-center gap-1.5 font-medium tabular-nums">
-                    {purchase.amount} <GramRoundedIcon size={14} />
+                    {purchase.amount} USDT
                   </span>
                 </td>
                 <td

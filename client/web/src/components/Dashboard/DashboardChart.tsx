@@ -15,7 +15,8 @@ import {
   ChartTooltip,
   ChartTooltipContent,
 } from '#/components/ui/chart'
-import { transactionChartOptions } from '#/lib/queries'
+import { getLocale } from '#/paraglide/runtime'
+import { transactionChartOptions, userMeOptions } from '#/lib/queries'
 import { m } from '#/paraglide/messages'
 
 const chartConfig = {
@@ -33,14 +34,21 @@ const chartConfig = {
 } satisfies ChartConfig
 
 export default function DashboardChart() {
-  const { data: chartData } = useSuspenseQuery(transactionChartOptions())
+  const { data: user } = useSuspenseQuery(userMeOptions())
+  const { data: chartData } = useSuspenseQuery(
+    transactionChartOptions(user.balanceCurrency),
+  )
 
   return (
     <Card className="pt-0">
       <CardHeader className="flex items-center gap-2 space-y-0 border-b py-5 sm:flex-row">
         <div className="grid flex-1 gap-1">
           <CardTitle>{m.stats_transaction_stats()}</CardTitle>
-          <CardDescription>{m.stats_90days_chart()}</CardDescription>
+          <CardDescription>
+            {m.stats_90days_chart({
+              currency: user.balanceCurrency.toUpperCase(),
+            })}
+          </CardDescription>
         </div>
       </CardHeader>
       <CardContent className="px-2 pt-4 sm:px-6 sm:pt-6">
@@ -84,7 +92,7 @@ export default function DashboardChart() {
               minTickGap={32}
               tickFormatter={(value) => {
                 const date = new Date(value)
-                return date.toLocaleDateString('ru-RU', {
+                return date.toLocaleDateString(getLocale(), {
                   month: 'short',
                   day: 'numeric',
                 })
@@ -96,7 +104,7 @@ export default function DashboardChart() {
               content={
                 <ChartTooltipContent
                   labelFormatter={(value) => {
-                    return new Date(value).toLocaleDateString('ru-RU', {
+                    return new Date(value).toLocaleDateString(getLocale(), {
                       month: 'short',
                       day: 'numeric',
                     })

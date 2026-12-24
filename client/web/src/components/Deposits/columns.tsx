@@ -3,7 +3,7 @@ import { CopyIcon, ExternalLinkIcon, MoreHorizontalIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { m } from '#/paraglide/messages'
 import type { Deposit } from '#/server-api/models/deposits'
-import { GramRoundedIcon } from '../icons/GramRoundedIcon'
+import { formatMoney } from '#/lib/money'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -13,63 +13,74 @@ import {
 } from '../ui/dropdown-menu'
 import { Button } from '../ui/button'
 
+function credit(deposit: Deposit) {
+  switch (deposit.status) {
+    case 'pending':
+      return m.deposit_pending()
+    case 'converting':
+      return m.deposit_converting()
+    case 'failed':
+      return <span className="text-destructive">{m.deposit_failed()}</span>
+    case 'completed':
+      // Pre-cutover TON deposits have no USDT credit.
+      if (deposit.creditedAmount === null) return m.deposit_legacy()
+      return (
+        <span className="font-medium text-emerald-700 dark:text-emerald-300">
+          +{formatMoney(deposit.creditedAmount, 'usdt')}
+        </span>
+      )
+  }
+}
+
 export const columns: ColumnDef<Deposit>[] = [
   {
-    header: m.amount(),
-    cell: ({ row }) => (
-      <span
-        className={`${row.original.status === 'completed' ? 'text-green-300' : 'text-red-100 opacity-70'} flex items-center gap-1.5 [&_svg]:size-3.5 font-medium`}
-      >
-        +{parseFloat(row.original.amount.toFixed(2))} GRAM <GramRoundedIcon />
-      </span>
-    ),
+    id: 'sent',
+    header: () => m.deposit_sent(),
+    cell: ({ row }) => formatMoney(row.original.amount, row.original.currency),
   },
   {
-    header: m.created_at(),
-    cell: ({ row }) => (
-      <span
-        className={`${row.original.status === 'completed' ? 'text-green-300' : 'text-red-100 opacity-70'}`}
-      >
-        {new Date(row.original.createdAt).toLocaleString()}
-      </span>
-    ),
+    id: 'credited',
+    header: () => m.deposit_credited(),
+    cell: ({ row }) => credit(row.original),
+  },
+  {
+    id: 'createdAt',
+    header: () => m.created_at(),
+    cell: ({ row }) => new Date(row.original.createdAt).toLocaleString(),
   },
   {
     id: 'actions',
     cell: ({ row }) => {
-      const payment = row.original
+      const hash = row.original.tonTransaction?.hash
+      if (!hash) return null
 
       return (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="ghost" className="h-8 w-8 p-0">
-              <span className="sr-only">Open menu</span>
+              <span className="sr-only">{m.actions()}</span>
               <MoreHorizontalIcon className="h-4 w-4" />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent>
             <DropdownMenuLabel>{m.actions()}</DropdownMenuLabel>
-            {payment.tonTransaction?.hash && (
-              <>
-                <DropdownMenuItem asChild>
-                  <a
-                    href={`https://tonscan.org/tx/${payment.tonTransaction.hash}`}
-                    target="_blank"
-                    rel="noreferrer noopener"
-                  >
-                    <ExternalLinkIcon /> Scan
-                  </a>
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  onClick={() => {
-                    navigator.clipboard.writeText(payment.tonTransaction!.hash!)
-                    toast.success(m.copied_transaction_hash())
-                  }}
-                >
-                  <CopyIcon /> {m.copy_hash()}
-                </DropdownMenuItem>
-              </>
-            )}
+            <DropdownMenuItem asChild>
+              <a
+                href={`https://tonscan.org/tx/${hash}`}
+                target="_blank"
+                rel="noreferrer noopener"
+              >
+                <ExternalLinkIcon /> Scan
+              </a>
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onClick={() => {
+                navigator.clipboard.writeText(hash)
+                toast.success(m.copied_transaction_hash())
+              }}
+            >
+              <CopyIcon /> {m.copy_hash()}
+            </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       )

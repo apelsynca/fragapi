@@ -11,7 +11,7 @@ export interface DemoPurchase {
   name: string
   /** Stars for a stars purchase, months for a premium one. */
   quantity: number
-  /** Price in TON. */
+  /** Price in USDT. */
   amount: number
 }
 
@@ -43,7 +43,6 @@ export type DemoAction =
   | { type: 'complete' }
   | { type: 'next' }
 
-export const TON_RATE = 1.74
 export const CHART_MAX = 40
 
 const VISIBLE_ROWS = 6

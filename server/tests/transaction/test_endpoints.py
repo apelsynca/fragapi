@@ -1,6 +1,7 @@
 import pytest
 from httpx import AsyncClient
 
+from src.enums import Currency
 from src.kit.utils import utc_now
 from src.models import User
 from tests.fixtures.database import SaveFixture
@@ -44,13 +45,19 @@ async def test_get_chart_data(client: AsyncClient) -> None:
 
 @pytest.mark.asyncio
 @pytest.mark.auth
-async def test_abc(save_fixture: SaveFixture, client: AsyncClient, user: User) -> None:
+@pytest.mark.parametrize("currency", list(Currency))
+async def test_transaction_currency(
+    save_fixture: SaveFixture, client: AsyncClient, user: User, currency: Currency
+) -> None:
     ton_transaction = await create_ton_transaction(save_fixture, hash="mySuperHashik")
-    await create_transaction(save_fixture, user=user, ton_transaction=ton_transaction)
+    await create_transaction(
+        save_fixture, user=user, ton_transaction=ton_transaction, currency=currency
+    )
 
     response = await client.get("/v1/transactions")
     assert response.status_code == 200
 
     json = response.json()
 
+    assert json["items"][0]["currency"] == currency.value
     assert json["items"][0]["tonTransaction"]["hash"] == "mySuperHashik"

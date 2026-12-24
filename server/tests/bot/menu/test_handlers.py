@@ -1,3 +1,4 @@
+from decimal import Decimal
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -109,7 +110,7 @@ async def test_menu_authorized_answers_right_text_and_keyboard(
         text=texts.MENU.format(
             emoji=custom_emoji.FRAGMENT_ANIMATED.html,
             full_name="Firstiie",
-            balance=user.balance,
+            balances=f"Баланс до перехода на USDT: <b>{user.balance:f} TON</b>",
             channel_url=settings.TELEGRAM_CHANNEL_URL,
             chat_url=settings.TELEGRAM_CHAT_URL,
         ),
@@ -153,3 +154,31 @@ async def test_menu_escapes_user_name(
 
     sent_text = message.answer.call_args.kwargs["text"]
     assert "First &lt;/b&gt; Last &amp; Name" in sent_text
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("balances_migrated")
+@pytest.mark.parametrize(
+    ("language", "available", "owed"),
+    [
+        ("ru", "Доступно", "Ожидает восстановления"),
+        ("en", "Available", "Awaiting restoration"),
+    ],
+)
+async def test_menu_owed_balance(
+    session: AsyncSession, user: User, language: str, available: str, owed: str
+) -> None:
+    message = MagicMock(spec=Message)
+    message.answer = AsyncMock()
+    message.from_user = TGUser(
+        id=user.id, is_bot=False, first_name="Alice", language_code=language
+    )
+    user.balance = Decimal("10.25")
+    user.owed_balance = Decimal("0.000001")
+    await command_start(message, session, CommandObject(command="start"))
+    menu = message.answer.call_args.kwargs["text"]
+    assert f"{available}: <b>10.25 USDT</b>" in menu
+    assert f"{owed}: <b>0.000001 USDT</b>" in menu
+    user.owed_balance = Decimal(0)
+    await command_start(message, session, CommandObject(command="start"))
+    assert owed not in message.answer.call_args.kwargs["text"]

@@ -7,6 +7,7 @@ import structlog
 from sqlalchemy import text
 from sqlalchemy.orm import selectinload
 from ton_core import Address, JettonTransferBody, to_amount, to_nano
+from tonutils.exceptions import TonutilsError
 
 from src.balance_migration.service import (
     balance_migration as balance_migration_service,
@@ -33,6 +34,7 @@ from src.models import Deposit, TonTransaction, User
 from src.models.deposits import DepositStatus
 from src.postgres import AsyncSession
 from src.telegram_log.deposit import enqueue_new_deposit_admin_log_task
+from src.wallet.usdt import resolve_usdt_wallet
 from src.worker import enqueue_task
 
 log: Logger = structlog.get_logger()
@@ -92,7 +94,12 @@ class DepositService:
         )
 
     async def create_usdt(
-        self, session: AsyncSession, user: User, amount: float
+        self,
+        session: AsyncSession,
+        user: User,
+        amount: float,
+        *,
+        owner: Address | None = None,
     ) -> DepositUsdtRequestMessage:
         deposit = await self.create(
             session=session, user=user, amount=amount, currency=Currency.usdt
@@ -102,6 +109,7 @@ class DepositService:
         transfer_body = JettonTransferBody(
             destination=Address(settings.TON_ADDRESS),
             jetton_amount=units,
+            response_address=owner,
             # notification (and so the deposit) needs a non-zero forward amount
             forward_amount=USDT_DEPOSIT_FORWARD_AMOUNT,
             forward_payload=TonDepositPayload(ref_hash=deposit.hash).get_cell(),
@@ -113,6 +121,22 @@ class DepositService:
             amount=str(units),
             ton_amount=str(USDT_DEPOSIT_TON_AMOUNT),
             payload=base64.b64encode(transfer_body.serialize().to_boc()).decode(),
+        )
+
+    async def create_usdt_tonconnect(
+        self, session: AsyncSession, user: User, amount: float, owner: Address
+    ) -> DepositTonRequestMessage:
+        transfer = await self.create_usdt(session, user, amount, owner=owner)
+        try:
+            wallet = await resolve_usdt_wallet(owner)
+        except (TonutilsError, TimeoutError) as exc:
+            raise FragError("Could not resolve USDT wallet", status_code=503) from exc
+        # TON Connect sends gas to the sender's jetton contract. The USDT
+        # amount and our receiving wallet belong only in the transfer body.
+        return DepositTonRequestMessage(
+            address=wallet.to_str(),
+            amount=transfer.ton_amount,
+            payload=transfer.payload,
         )
 
     async def create_usdt_memo(

@@ -1,8 +1,9 @@
-import { toast } from 'sonner'
 import { useState } from 'react'
-import { LoaderIcon } from 'lucide-react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useServerFn } from '@tanstack/react-start'
-import { useTonConnectUI, useTonWallet } from '@tonconnect/ui-react'
+import { CHAIN, useTonConnectUI, useTonWallet } from '@tonconnect/ui-react'
+import { LoaderIcon } from 'lucide-react'
+import { toast } from 'sonner'
 import { Button } from '../ui/button'
 import {
   Dialog,
@@ -17,51 +18,27 @@ import {
 import { Field, FieldGroup } from '../ui/field'
 import { Input } from '../ui/input'
 import { Label } from '../ui/label'
-import { requestTonPayment as requestTonPaymentFn } from '#/server-api/deposits'
+import { fetchDepositOptions, requestPayment } from '#/server-api/deposits'
+import { depositAmount } from '#/lib/money'
+import type { Currency } from '#/lib/money'
 import { m } from '#/paraglide/messages'
 
 export default function BalanceTopUp() {
   const [tonConnectUI] = useTonConnectUI()
   const wallet = useTonWallet()
+  const prepare = useServerFn(requestPayment)
+  const queryClient = useQueryClient()
+  const [open, setOpen] = useState(false)
+  const [currency, setCurrency] = useState<Currency>('usdt')
+  const [amount, setAmount] = useState('')
+  const [loading, setLoading] = useState(false)
+  const { data: options, isError } = useQuery({
+    queryKey: ['deposit-options'],
+    queryFn: () => fetchDepositOptions(),
+    enabled: open,
+  })
 
-  const requestTonPayment = useServerFn(requestTonPaymentFn)
-
-  const [amount, setAmount] = useState<string>('')
-  const [loading, setLoading] = useState<boolean>(false)
-
-  const handlePayment = async () => {
-    if (wallet === null) {
-      tonConnectUI.openModal()
-      return
-    }
-
-    setLoading(true)
-
-    const numAmount = parseFloat(amount)
-    if (!amount || isNaN(numAmount) || numAmount < 0.1) {
-      toast.error(m.deposit_enter_right_amount(), {
-        richColors: true,
-      })
-      return
-    }
-
-    try {
-      const message = await requestTonPayment({ data: numAmount })
-
-      await tonConnectUI.sendTransaction({
-        messages: [message],
-        validUntil: Math.floor(Date.now() / 1000) + 300,
-        from: wallet.account.address,
-      })
-    } catch (e: any) {
-      console.error(e)
-      toast.error(e.message || 'Payment failed')
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  if (wallet === null) {
+  if (!wallet) {
     return (
       <Button onClick={() => tonConnectUI.openModal()} className="w-full">
         {m.connect_wallet()}
@@ -69,41 +46,147 @@ export default function BalanceTopUp() {
     )
   }
 
+  const account = wallet.account
+  const usdt = currency === 'usdt'
+  const min = usdt ? options?.minUsdt : options?.minTon
+  const value = depositAmount(amount, currency)
+  const valid = min !== undefined && value !== null && Number(value) >= min
+  const mainnet = account.chain === CHAIN.MAINNET
+
+  async function handlePayment() {
+    if (loading || !valid || !mainnet) return
+    setLoading(true)
+    try {
+      const message = await prepare({
+        data: { amount, currency, owner: account.address },
+      })
+      // Do not sign a message prepared for a wallet that has since disconnected.
+      if (
+        tonConnectUI.account?.address !== account.address ||
+        tonConnectUI.account.chain !== account.chain
+      ) {
+        toast.error(m.deposit_wallet_changed())
+        return
+      }
+      await tonConnectUI.sendTransaction({
+        messages: [message],
+        validUntil: Math.floor(Date.now() / 1000) + 300,
+        from: account.address,
+        network: CHAIN.MAINNET,
+      })
+      setOpen(false)
+      setAmount('')
+      toast.success(m.deposit_submitted())
+      // Wallet approval isn't a credit. Only show amounts returned by the API.
+      void queryClient.invalidateQueries({ queryKey: ['deposits'] })
+    } catch {
+      toast.error(m.deposit_not_confirmed())
+    } finally {
+      setLoading(false)
+    }
+  }
+
   return (
-    <Dialog>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!loading) setOpen(next)
+      }}
+    >
       <DialogTrigger asChild>
         <Button className="w-full">{m.deposit()}</Button>
       </DialogTrigger>
-      <DialogContent>
+      <DialogContent showCloseButton={!loading}>
         <DialogHeader>
           <DialogTitle>{m.deposit_title()}</DialogTitle>
           <DialogDescription>{m.deposit_description()}</DialogDescription>
         </DialogHeader>
         <FieldGroup>
+          <div
+            className="grid grid-cols-2 gap-2"
+            role="group"
+            aria-label={m.deposit_currency()}
+          >
+            {(['usdt', 'ton'] as const).map((token) => (
+              <Button
+                key={token}
+                variant={currency === token ? 'default' : 'outline'}
+                type="button"
+                aria-pressed={currency === token}
+                disabled={loading}
+                onClick={() => {
+                  if (token !== currency) {
+                    setCurrency(token)
+                    setAmount('')
+                  }
+                }}
+              >
+                {token.toUpperCase()}
+              </Button>
+            ))}
+          </div>
           <Field>
-            <Label htmlFor="amount-1">{m.amount()}</Label>
+            <Label htmlFor="deposit-amount">
+              {m.amount()} ({currency.toUpperCase()})
+            </Label>
             <Input
-              id="amount-1"
-              name="name"
-              placeholder="5"
+              id="deposit-amount"
+              inputMode="decimal"
               value={amount}
-              onChange={(e) => {
-                setAmount(e.target.value.replace(/[^0-9.]/g, ''))
-              }}
+              disabled={loading}
+              placeholder={min?.toString()}
+              aria-describedby="deposit-hint"
+              aria-invalid={!!amount && !valid}
+              onChange={(e) => setAmount(e.target.value)}
             />
+            <div
+              className="text-sm text-muted-foreground space-y-1"
+              id="deposit-hint"
+              aria-live="polite"
+            >
+              {!mainnet ? (
+                <p role="alert">{m.deposit_mainnet()}</p>
+              ) : isError ? (
+                <p role="alert">{m.deposit_unavailable()}</p>
+              ) : (
+                options &&
+                min !== undefined && (
+                  <>
+                    <p
+                      className={
+                        amount && !valid ? 'text-destructive' : undefined
+                      }
+                    >
+                      {m.deposit_limits({
+                        min,
+                        currency: currency.toUpperCase(),
+                        decimals: usdt ? 6 : 9,
+                      })}
+                    </p>
+                    <p>
+                      {usdt
+                        ? m.deposit_usdt_info({ gas: options.usdtGasTon })
+                        : m.deposit_ton_info()}
+                    </p>
+                  </>
+                )
+              )}
+            </div>
           </Field>
         </FieldGroup>
         <DialogFooter>
           <DialogClose asChild>
-            <Button variant="outline">{m.cancel()}</Button>
+            <Button disabled={loading} variant="outline">
+              {m.cancel()}
+            </Button>
           </DialogClose>
           <Button
-            className="min-w-24"
             type="button"
             onClick={handlePayment}
-            disabled={loading}
+            disabled={loading || !valid || !mainnet || isError}
           >
-            {loading ? <LoaderIcon /> : m.deposit_short()}
+            {loading && <LoaderIcon className="animate-spin" />}
+            {m.deposit_short()}
           </Button>
         </DialogFooter>
       </DialogContent>

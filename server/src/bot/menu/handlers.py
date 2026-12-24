@@ -10,6 +10,7 @@ from aiogram.types import User as TGUser
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.attribution.service import LOGIN_PREFIX, resolve_start_argument
+from src.balance_migration.service import balance_migration
 from src.bot import custom_emoji
 from src.bot.menu import keyboards, texts
 from src.config import settings
@@ -54,15 +55,21 @@ async def command_start(
     ):
         return await login(message=message, session=session, user=user)
 
+    english = (tg_user.language_code or "").lower().startswith("en")
     await message.answer(
-        text=texts.MENU.format(
+        text=(texts.MENU_EN if english else texts.MENU).format(
             emoji=custom_emoji.FRAGMENT_ANIMATED.html,
             full_name=html.escape(tg_user.full_name),
-            balance=user.balance,
+            balances=texts.balances(
+                user.balance,
+                user.owed_balance,
+                migrated=await balance_migration.is_migrated(session),
+                english=english,
+            ),
             channel_url=settings.TELEGRAM_CHANNEL_URL,
             chat_url=settings.TELEGRAM_CHAT_URL,
         ),
-        reply_markup=keyboards.panel(),
+        reply_markup=keyboards.panel(english=english),
     )
 
 

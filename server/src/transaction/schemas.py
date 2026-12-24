@@ -1,5 +1,6 @@
 from datetime import date
 
+from src.enums import Currency
 from src.kit.schemas import Schema, TimestampedSchema
 from src.ton_transaction.schemas import TonTransaction
 
@@ -11,6 +12,7 @@ class TransactionStats(Schema):
 
 
 class BaseTransaction(TimestampedSchema):
+    currency: Currency
     amount: float
     reason: str
     recipient: str

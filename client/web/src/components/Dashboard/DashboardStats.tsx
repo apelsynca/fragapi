@@ -1,46 +1,68 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
+import { Clock3Icon } from 'lucide-react'
 import DashboardStatsCard from './DashboardStatsCard'
 import BalanceTopUp from '#/components/Deposits/BalanceTopUp'
-import {
-  tonRateOptions,
-  transactionsStatsOptions,
-  userMeOptions,
-} from '#/lib/queries'
+import { formatMoney } from '#/lib/money'
+import { transactionsStatsOptions, userMeOptions } from '#/lib/queries'
 import { m } from '#/paraglide/messages'
 
 export default function DashboardStats() {
   const { data: user } = useSuspenseQuery(userMeOptions())
-  const { data: tonRate } = useSuspenseQuery(tonRateOptions())
-  const { data: transactionStats } = useSuspenseQuery(
-    transactionsStatsOptions(),
+  const { data: stats } = useSuspenseQuery(
+    transactionsStatsOptions(user.balanceCurrency),
   )
+  const currency = user.balanceCurrency
+  const migrated = currency === 'usdt'
 
   return (
-    <div className="flex flex-col items-center md:grid md:grid-cols-4 gap-1.5 md:gap-2.5">
+    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-4">
       <DashboardStatsCard
-        name={m.stats_balance()}
+        name={migrated ? m.stats_balance() : m.stats_legacy_balance()}
         amount={user.balance}
-        fiatAmount={user.balance * tonRate}
-        after={<BalanceTopUp />}
-      />
+        currency={currency}
+      >
+        {migrated ? <BalanceTopUp /> : m.stats_migrating()}
+      </DashboardStatsCard>
+      {user.owedBalance > 0 && (
+        <aside
+          className="col-span-full rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 sm:order-last"
+          aria-live="polite"
+        >
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-medium text-amber-900 dark:text-amber-300">
+            <span className="inline-flex items-center gap-2">
+              <Clock3Icon className="size-4" aria-hidden />
+              {m.stats_owed()}
+            </span>
+            <strong className="tabular-nums">
+              {formatMoney(user.owedBalance, 'usdt')}
+            </strong>
+          </div>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {m.stats_owed_description()}
+          </p>
+        </aside>
+      )}
       <DashboardStatsCard
         name={m.stats_spend()}
-        amount={transactionStats.totalSpend || 0}
-        fiatAmount={transactionStats.totalSpend * tonRate}
-        description={m.stats_all_time()}
-      />
+        amount={stats.totalSpend}
+        currency={currency}
+      >
+        {m.stats_all_time()}
+      </DashboardStatsCard>
       <DashboardStatsCard
         name={m.stats_stars_spend()}
-        amount={transactionStats.starsTotalSpend || 0}
-        fiatAmount={transactionStats.starsTotalSpend * tonRate}
-        description={m.stats_all_time()}
-      />
+        amount={stats.starsTotalSpend}
+        currency={currency}
+      >
+        {m.stats_all_time()}
+      </DashboardStatsCard>
       <DashboardStatsCard
         name={m.stats_premium_spend()}
-        amount={transactionStats.premiumTotalSpend || 0}
-        fiatAmount={transactionStats.premiumTotalSpend * tonRate}
-        description={m.stats_all_time()}
-      />
+        amount={stats.premiumTotalSpend}
+        currency={currency}
+      >
+        {m.stats_all_time()}
+      </DashboardStatsCard>
     </div>
   )
 }

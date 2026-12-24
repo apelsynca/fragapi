@@ -2,6 +2,7 @@ from typing import Annotated
 
 from pydantic import Field
 
+from src.enums import Currency
 from src.kit.schemas import Schema
 
 
@@ -13,4 +14,8 @@ class BaseUser(Schema):
 
 
 class UserRead(BaseUser):
-    balance: Annotated[float, Field(description="Balance in USDT")]
+    balance: Annotated[float, Field(description="Balance in balanceCurrency")]
+    balance_currency: Currency
+    owed_balance: Annotated[
+        float, Field(description="USDT awaiting restoration, not available to spend")
+    ]

@@ -9,6 +9,12 @@ from src.models.deposits import DepositStatus
 from src.ton_transaction.schemas import TonTransaction
 
 
+class DepositOptions(Schema):
+    min_usdt: float
+    min_ton: float
+    usdt_gas_ton: float
+
+
 class DepositTonRequestMessage(Schema):
     address: str
     amount: str

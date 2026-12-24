@@ -1,6 +1,6 @@
 import { queryOptions } from '@tanstack/react-query'
+import type { Currency } from '#/lib/money'
 import { fetchMe } from '#/server-api/user'
-import { fetchTonRate } from '#/server-api/ton'
 import {
   fetchTransactionsChart,
   fetchTransactionsPage,
@@ -14,12 +14,7 @@ export const userMeOptions = () =>
   queryOptions({
     queryKey: ['users', 'me'],
     queryFn: () => fetchMe(),
-  })
-
-export const tonRateOptions = () =>
-  queryOptions({
-    queryKey: ['rate'],
-    queryFn: () => fetchTonRate(),
+    refetchInterval: 30_000,
   })
 
 export const transactionsListOptions = (page: number) =>
@@ -29,15 +24,15 @@ export const transactionsListOptions = (page: number) =>
       fetchTransactionsPage({ data: { page, sorting: '-created_at' } }),
   })
 
-export const transactionsStatsOptions = () =>
+export const transactionsStatsOptions = (currency: Currency) =>
   queryOptions({
-    queryKey: ['transactions', 'stats'],
+    queryKey: ['transactions', 'stats', currency],
     queryFn: () => fetchTransactionsStats(),
   })
 
-export const transactionChartOptions = () =>
+export const transactionChartOptions = (currency: Currency) =>
   queryOptions({
-    queryKey: ['transactions', 'chart'],
+    queryKey: ['transactions', 'chart', currency],
     queryFn: () => fetchTransactionsChart(),
   })
 
@@ -51,6 +46,10 @@ export const depositsOptions = (page: number) =>
   queryOptions({
     queryKey: ['deposits', page],
     queryFn: () => fetchDeposits({ data: page }),
+    refetchInterval: ({ state }) =>
+      state.data?.items.some((item) => item.status === 'converting')
+        ? 5000
+        : 30_000,
   })
 
 export const statsTotalsOptions = () =>

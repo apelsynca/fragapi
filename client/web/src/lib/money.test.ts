@@ -1,0 +1,30 @@
+import { expect, it } from 'vitest'
+import { depositAmount, formatMoney } from './money'
+
+it('keeps micro-USDT, TON precision and sub-cent fees visible', () => {
+  expect(formatMoney(1, 'usdt')).toBe('1.00 USDT')
+  expect(formatMoney(0.000001, 'usdt')).toBe('0.000001 USDT')
+  expect(formatMoney(1.000000001, 'ton')).toBe('1.000000001 TON')
+  expect(formatMoney(0.1 + 0.2, 'usdt')).toBe('0.30 USDT')
+})
+
+it('accepts a decimal comma and enforces token precision', () => {
+  expect(depositAmount('1,000001', 'usdt')).toBe('1.000001')
+  expect(depositAmount('1.000000001', 'ton')).toBe('1.000000001')
+  expect(depositAmount('1.000000001', 'usdt')).toBeNull()
+  expect(depositAmount('1.0000000001', 'ton')).toBeNull()
+})
+
+it.each([
+  '',
+  '0',
+  '-1',
+  '1e8',
+  '1.2.3',
+  'Infinity',
+  'NaN',
+  '1,2.4',
+  '9999999999999',
+])('rejects invalid input %s', (input) => {
+  expect(depositAmount(input, 'usdt')).toBeNull()
+})

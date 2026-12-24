@@ -15,16 +15,26 @@ def login(bot_hash: str) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=inline_keyboard)
 
 
-def panel() -> InlineKeyboardMarkup:
+def panel(*, english: bool = False) -> InlineKeyboardMarkup:
     inline_keyboard = [
         [
             InlineKeyboardButton(
-                text="🌐 Панель",
+                text="🌐 Dashboard" if english else "🌐 Панель",
                 url=settings.generate_panel_url("/"),
                 style="primary",
             )
         ],
-        [InlineKeyboardButton(text="📃 Документация", url=settings.DOCS_URL)],
-        [InlineKeyboardButton(text="📄 Логи о транзакциях", callback_data="logs")],
+        [
+            InlineKeyboardButton(
+                text="📃 Documentation" if english else "📃 Документация",
+                url=settings.DOCS_URL,
+            )
+        ],
+        [
+            InlineKeyboardButton(
+                text="📄 Transaction logs" if english else "📄 Логи о транзакциях",
+                callback_data="logs",
+            )
+        ],
     ]
     return InlineKeyboardMarkup(inline_keyboard=inline_keyboard)

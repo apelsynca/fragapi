@@ -36,7 +36,7 @@ export default function DemoChart({ chart }: { chart: ChartPoint[] }) {
           Статистика транзакций
         </p>
         <p className="text-muted-foreground truncate">
-          Показываем транзакции за последние 90 дней
+          Расходы в USDT за последние 90 дней
         </p>
       </div>
       <div className="px-4 pt-4 pb-3">

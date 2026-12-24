@@ -1,9 +1,11 @@
+import type { Currency } from '#/lib/money'
 import type { TonTransaction } from './ton-transaction'
 
 type FragmentTransactionReason = 'stars' | 'premium'
 
 export interface FragmentTransaction {
   amount: number
+  currency: Currency
   reason: FragmentTransactionReason
   recipient: string
   recipientUsername: string

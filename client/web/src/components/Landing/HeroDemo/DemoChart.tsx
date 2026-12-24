@@ -37,7 +37,7 @@ export default function DemoChart({ chart }: { chart: ChartPoint[] }) {
           {m.stats_transaction_stats()}
         </p>
         <p className="text-muted-foreground truncate">
-          {m.stats_90days_chart()}
+          {m.stats_90days_chart({ currency: 'USDT' })}
         </p>
       </div>
       <div className="px-4 pt-4 pb-3">

@@ -1,8 +1,11 @@
 import pytest
 from httpx import AsyncClient
-from ton_core import to_nano
+from pytest_mock import MockerFixture
+from ton_core import Address, to_nano
 
 from src.config import settings
+from src.deposit.service import USDT_DEPOSIT_TON_AMOUNT
+from src.kit.jetton import cell_from_raw_body, parse_jetton_transfer
 from src.models import User
 from tests.deposit.conftest import create_deposit
 from tests.fixtures.database import SaveFixture
@@ -45,6 +48,8 @@ async def test_list_deposits(
     item = json["items"][0]
 
     assert item["amount"] == 5.25
+    assert item["currency"] == "ton"
+    assert item["creditedAmount"] == 5.25
     assert item["createdAt"] is not None
     assert item["status"] == "completed"
     assert item["tonTransaction"] is None
@@ -102,3 +107,54 @@ async def test_usdt_memo_deposit_right_data(client: AsyncClient) -> None:
     assert json["amount"] == 3
     assert json["address"] == settings.TON_ADDRESS
     assert json["memo"].startswith("FragAPI top-up")
+
+
+@pytest.mark.asyncio
+@pytest.mark.auth
+async def test_web_usdt_tonconnect(client: AsyncClient, mocker: MockerFixture) -> None:
+    options = (await client.get("/v1/deposits/options")).json()
+    assert options["minTon"] == settings.MIN_TON_DEPOSIT_AMOUNT
+    assert options["minUsdt"] == settings.MIN_USDT_DEPOSIT_AMOUNT
+    owner = "0:" + "a" * 64
+    wallet = Address("0:" + "b" * 64)
+    mocker.patch("src.wallet.usdt.create_toncenter")
+    resolve = mocker.patch(
+        "src.wallet.usdt.get_wallet_address_get_method", return_value=wallet
+    )
+    response = await client.post(
+        "/v1/deposits/usdt/tonconnect", params={"amount": "2.000001", "owner": owner}
+    )
+    assert response.status_code == 200
+    assert resolve.await_args.kwargs["owner_address"] == Address(owner)
+    assert resolve.await_args.kwargs["address"] == settings.USDT_MASTER_ADDRESS
+    message = response.json()
+    assert Address(message["address"]) == wallet
+    assert (
+        int(message["amount"])
+        == USDT_DEPOSIT_TON_AMOUNT
+        == to_nano(options["usdtGasTon"])
+    )
+    transfer = parse_jetton_transfer(cell_from_raw_body(message["payload"]))
+    assert transfer.amount == 2_000_001
+    assert transfer.destination == Address(settings.TON_ADDRESS)
+    assert transfer.response_address == Address(owner)
+    assert transfer.forward_amount > 0
+
+
+@pytest.mark.asyncio
+@pytest.mark.auth
+async def test_invalid_owner(client: AsyncClient, mocker: MockerFixture) -> None:
+    resolve = mocker.patch("src.deposit.service.resolve_usdt_wallet")
+    response = await client.post(
+        "/v1/deposits/usdt/tonconnect", params={"amount": 2, "owner": "invalid"}
+    )
+    assert response.status_code in (400, 422)
+    resolve.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_web_usdt_requires_session(client: AsyncClient) -> None:
+    response = await client.post(
+        "/v1/deposits/usdt/tonconnect", params={"amount": 2, "owner": "0:" + "a" * 64}
+    )
+    assert response.status_code == 401
