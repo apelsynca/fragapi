@@ -4,6 +4,7 @@ import { useServerFn } from '@tanstack/react-start'
 import { CHAIN, useTonConnectUI, useTonWallet } from '@tonconnect/ui-react'
 import { LoaderIcon } from 'lucide-react'
 import { toast } from 'sonner'
+import GramQuote from './GramQuote'
 import { Button } from '../ui/button'
 import {
   Dialog,
@@ -96,7 +97,10 @@ export default function BalanceTopUp() {
       <DialogTrigger asChild>
         <Button className="w-full">{m.deposit()}</Button>
       </DialogTrigger>
-      <DialogContent showCloseButton={!loading}>
+      <DialogContent
+        className="max-h-[90dvh] overflow-y-auto"
+        showCloseButton={!loading}
+      >
         <DialogHeader>
           <DialogTitle>{m.deposit_title()}</DialogTitle>
           <DialogDescription>{m.deposit_description()}</DialogDescription>
@@ -163,11 +167,11 @@ export default function BalanceTopUp() {
                         decimals: usdt ? 6 : 9,
                       })}
                     </p>
-                    <p>
-                      {usdt
-                        ? m.deposit_usdt_info({ gas: options.usdtGasTon })
-                        : m.deposit_ton_info()}
-                    </p>
+                    {usdt ? (
+                      <p>{m.deposit_usdt_info({ gas: options.usdtGasTon })}</p>
+                    ) : open && valid ? (
+                      <GramQuote key={value} amount={value} />
+                    ) : null}
                   </>
                 )
               )}

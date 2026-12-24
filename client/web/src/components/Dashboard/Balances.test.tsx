@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -14,6 +15,7 @@ import { m } from '#/paraglide/messages'
 
 const mocks = vi.hoisted(() => ({
   account: { address: '0:' + 'a'.repeat(64), chain: '-239' },
+  quote: vi.fn(),
   prepare: vi.fn(),
   send: vi.fn(),
 }))
@@ -32,6 +34,7 @@ vi.mock('@tonconnect/ui-react', () => ({
 vi.mock('@tanstack/react-start', () => ({ useServerFn: (fn: unknown) => fn }))
 vi.mock('#/server-api/deposits', () => ({
   fetchDepositOptions: () => ({ minUsdt: 2, minTon: 0.5, usdtGasTon: 0.05 }),
+  fetchGramQuote: mocks.quote,
   requestPayment: mocks.prepare,
 }))
 vi.mock('#/lib/queries', () => ({
@@ -193,4 +196,70 @@ it('does not sign after a wallet switch', async () => {
   await waitFor(() => expect(submit.hasAttribute('disabled')).toBe(false))
   expect(mocks.prepare).toHaveBeenCalledOnce()
   expect(mocks.send).not.toHaveBeenCalled()
+})
+
+const preview = {
+  amount: 10,
+  exchangeRate: 1.5,
+  estimatedAmount: 15,
+  estimatedFee: 0.07,
+  estimatedCredit: 14.93,
+}
+
+it('previews the net credit only for valid GRAM amounts without preparing a payment', async () => {
+  const { input } = await openDeposit()
+  mocks.quote.mockResolvedValueOnce(preview)
+  fireEvent.change(input, { target: { value: '10' } })
+  expect(screen.queryByText(m.deposit_quote_loading())).toBeNull()
+  fireEvent.click(screen.getByText('GRAM'))
+  fireEvent.change(input, { target: { value: '0.1' } })
+  expect(screen.queryByText(m.deposit_quote_loading())).toBeNull()
+  fireEvent.change(input, { target: { value: '1' } })
+  fireEvent.change(input, { target: { value: '10,0' } })
+  expect(screen.getByText(m.deposit_quote_loading())).toBeTruthy()
+  expect(mocks.quote).not.toHaveBeenCalled()
+  await screen.findByText('≈ 14.93 USDT')
+  expect(mocks.quote).toHaveBeenCalledOnce()
+  expect(mocks.quote).toHaveBeenCalledWith({ data: '10.000000000' })
+  expect(screen.getByText('1 GRAM ≈ 1.50 USDT')).toBeTruthy()
+  expect(screen.getByText('0.07 USDT')).toBeTruthy()
+  expect(mocks.prepare).not.toHaveBeenCalled()
+  expect(mocks.send).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByText('USDT'))
+  expect(screen.queryByText('≈ 14.93 USDT')).toBeNull()
+})
+
+it('clears the old quote on edit and keeps payment available on quote failure', async () => {
+  const { input, submit } = await openDeposit()
+  mocks.quote.mockResolvedValueOnce(preview).mockRejectedValueOnce(new Error())
+  fireEvent.click(screen.getByText('GRAM'))
+  fireEvent.change(input, { target: { value: '10' } })
+  await screen.findByText('≈ 14.93 USDT')
+  fireEvent.change(input, { target: { value: '11' } })
+  expect(screen.queryByText('≈ 14.93 USDT')).toBeNull()
+  await screen.findByText(m.deposit_quote_unavailable())
+  expect(submit.hasAttribute('disabled')).toBe(false)
+  expect(mocks.prepare).not.toHaveBeenCalled()
+})
+
+it('refreshes an open quote and stops polling after switching to USDT', async () => {
+  const { input } = await openDeposit()
+  mocks.quote
+    .mockResolvedValueOnce(preview)
+    .mockResolvedValueOnce({ ...preview, estimatedCredit: 14.91 })
+  vi.useFakeTimers()
+  try {
+    fireEvent.click(screen.getByText('GRAM'))
+    fireEvent.change(input, { target: { value: '10' } })
+    await act(() => vi.advanceTimersByTimeAsync(400))
+    await act(() => vi.advanceTimersByTimeAsync(10))
+    expect(screen.getByText('≈ 14.93 USDT')).toBeTruthy()
+    await act(() => vi.advanceTimersByTimeAsync(30_000))
+    expect(screen.getByText('≈ 14.91 USDT')).toBeTruthy()
+    fireEvent.click(screen.getByText('USDT'))
+    await act(() => vi.advanceTimersByTimeAsync(31_000))
+    expect(mocks.quote).toHaveBeenCalledTimes(2)
+  } finally {
+    vi.useRealTimers()
+  }
 })

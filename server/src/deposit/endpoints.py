@@ -8,6 +8,7 @@ from src.deposit.schemas import (
     Deposit,
     DepositOptions,
     DepositTonMemoResponse,
+    DepositTonQuote,
     DepositTonRequestMessage,
     DepositUsdtMemoResponse,
     DepositUsdtRequestMessage,
@@ -17,6 +18,7 @@ from src.deposit.service import deposit as deposit_service
 from src.kit.pagination import ListResource, PaginationParamsQuery
 from src.openapi import APITag, error_responses
 from src.postgres import AsyncSession, get_db_session
+from src.redis import Redis, get_redis
 from src.routing import APIRouter
 
 router = APIRouter(
@@ -33,6 +35,16 @@ async def deposit_options(auth_subject: AuthorizeWebUser) -> DepositOptions:
         min_ton=settings.MIN_TON_DEPOSIT_AMOUNT,
         usdt_gas_ton=float(to_amount(USDT_DEPOSIT_TON_AMOUNT)),
     )
+
+
+@router.get("/ton/quote", tags=[APITag.private], responses=error_responses(400))
+async def quote_ton_deposit(
+    auth_subject: AuthorizeWebUser,
+    amount: float = Query(gt=0, allow_inf_nan=False),
+    redis: Redis = Depends(get_redis),
+) -> DepositTonQuote:
+    """Estimate the USDT credit after gas without creating a deposit."""
+    return await deposit_service.quote_ton(redis, amount)
 
 
 @router.post("/usdt/tonconnect", tags=[APITag.private])

@@ -1,5 +1,10 @@
 import type { ColumnDef } from '@tanstack/react-table'
-import { CopyIcon, ExternalLinkIcon, MoreHorizontalIcon } from 'lucide-react'
+import {
+  ArrowRightIcon,
+  CopyIcon,
+  ExternalLinkIcon,
+  MoreHorizontalIcon,
+} from 'lucide-react'
 import { toast } from 'sonner'
 import { m } from '#/paraglide/messages'
 import type { Deposit } from '#/server-api/models/deposits'
@@ -34,14 +39,18 @@ function credit(deposit: Deposit) {
 
 export const columns: ColumnDef<Deposit>[] = [
   {
-    id: 'sent',
-    header: () => m.deposit_sent(),
-    cell: ({ row }) => formatMoney(row.original.amount, row.original.currency),
-  },
-  {
-    id: 'credited',
-    header: () => m.deposit_credited(),
-    cell: ({ row }) => credit(row.original),
+    id: 'conversion',
+    header: () => `${m.deposit_sent()} → ${m.deposit_credited()}`,
+    cell: ({ row: { original: deposit } }) => (
+      <div className="flex items-center gap-2 tabular-nums">
+        <span>{formatMoney(deposit.amount, deposit.currency)}</span>
+        <ArrowRightIcon
+          className="text-muted-foreground size-3.5"
+          aria-hidden
+        />
+        {credit(deposit)}
+      </div>
+    ),
   },
   {
     id: 'createdAt',

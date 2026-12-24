@@ -30,6 +30,7 @@ _BASE_RULES: dict[str, Sequence[Rule]] = {
     # First matching pattern wins: polling GET /buy/bulk/{id} must not count as buys.
     "^/v1/stars/buy(/bulk)?$": [Rule(minute=90, block_time=300, zone="buy")],
     "^/v1/premium/buy": [Rule(minute=90, block_time=300, zone="buy")],
+    "^/v1/deposits/ton/quote$": [Rule(minute=60, zone="deposit-quote")],
     "^/v1/ton/rate": [Rule(minute=30)],
 }
 

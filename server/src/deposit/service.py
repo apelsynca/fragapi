@@ -7,7 +7,7 @@ from secrets import token_urlsafe
 import structlog
 from sqlalchemy import text
 from sqlalchemy.orm import selectinload
-from ton_core import Address, JettonTransferBody, to_amount, to_nano
+from ton_core import Address, AddressError, JettonTransferBody, to_amount, to_nano
 from tonutils.exceptions import TonutilsError
 
 from src.balance_migration.service import (
@@ -18,6 +18,7 @@ from src.deposit.address import is_deposit_address
 from src.deposit.repository import DepositRepository
 from src.deposit.schemas import (
     DepositTonMemoResponse,
+    DepositTonQuote,
     DepositTonRequestMessage,
     DepositUsdtMemoResponse,
     DepositUsdtRequestMessage,
@@ -34,6 +35,9 @@ from src.logging import Logger
 from src.models import Deposit, TonTransaction, User
 from src.models.deposits import DepositStatus
 from src.postgres import AsyncSession
+from src.redis import Redis
+from src.stonfi.client import StonfiError, stonfi_client
+from src.stonfi.settlement import validate_quote
 from src.telegram_log.deposit import enqueue_new_deposit_admin_log_task
 from src.wallet.usdt import resolve_usdt_wallet
 from src.worker import enqueue_task
@@ -154,15 +158,8 @@ class DepositService:
             memo=TonDepositPayload(ref_hash=deposit.hash).get_memo(),
         )
 
-    async def create(
-        self,
-        session: AsyncSession,
-        user: User,
-        amount: float,
-        currency: Currency,
-    ) -> Deposit:
-        await balance_migration_service.ensure_migrated(session)
-
+    @staticmethod
+    def _validate_amount(amount: float, currency: Currency) -> None:
         if not math.isfinite(amount) or amount <= 0:
             raise BadRequest("Invalid deposit amount")
         if currency == Currency.ton and Decimal(str(amount)) != to_amount(
@@ -175,9 +172,44 @@ class DepositService:
             else settings.MIN_USDT_DEPOSIT_AMOUNT
         )
         if amount < min_amount:
-            raise BadRequest(
-                f"Minimal {currency.label} deposit amount is {min_amount}"
-            )
+            raise BadRequest(f"Minimal {currency.label} deposit amount is {min_amount}")
+
+    async def quote_ton(self, redis: Redis, amount: float) -> DepositTonQuote:
+        self._validate_amount(amount, Currency.ton)
+        offer = to_nano(amount)
+        # Only previews are cached. The worker always quotes again at settlement.
+        key = f"deposit:gram-quote:{offer}"
+        cached = await redis.get(key)
+        if cached is not None:
+            return DepositTonQuote.model_validate_json(cached)
+
+        try:
+            quote = await stonfi_client.simulate_ton_to_usdt(offer)
+            fee = validate_quote(quote, offer)
+        except (StonfiError, ValueError, AddressError, IndexError) as exc:
+            raise FragError("GRAM quote unavailable", status_code=503) from exc
+
+        gross = from_usdt_units(quote.ask_units)
+        preview = DepositTonQuote(
+            amount=amount,
+            exchange_rate=gross / amount,
+            estimated_amount=gross,
+            estimated_fee=from_usdt_units(fee),
+            estimated_credit=from_usdt_units(quote.ask_units - fee),
+        )
+        await redis.set(key, preview.model_dump_json(), ex=10)
+        return preview
+
+    async def create(
+        self,
+        session: AsyncSession,
+        user: User,
+        amount: float,
+        currency: Currency,
+    ) -> Deposit:
+        await balance_migration_service.ensure_migrated(session)
+
+        self._validate_amount(amount, currency)
 
         if currency == Currency.usdt:
             # jetton amounts have 6 decimals, the rest could never match

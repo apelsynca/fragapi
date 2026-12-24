@@ -15,6 +15,14 @@ class DepositOptions(Schema):
     usdt_gas_ton: float
 
 
+class DepositTonQuote(Schema):
+    amount: float
+    exchange_rate: float
+    estimated_amount: float
+    estimated_fee: float
+    estimated_credit: float
+
+
 class DepositTonRequestMessage(Schema):
     address: str
     amount: str

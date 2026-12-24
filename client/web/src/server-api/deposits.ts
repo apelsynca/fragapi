@@ -23,6 +23,29 @@ export const fetchDepositOptions = createServerFn({ method: 'GET' }).handler(
   },
 )
 
+interface GramDepositQuote {
+  amount: number
+  exchangeRate: number
+  estimatedAmount: number
+  estimatedFee: number
+  estimatedCredit: number
+}
+
+export const fetchGramQuote = createServerFn({ method: 'GET' })
+  .validator((amount: string) => {
+    const value = depositAmount(amount, 'ton')
+    if (!value) throw new Error('Invalid GRAM amount')
+    return value
+  })
+  .handler(async ({ data }) => {
+    const token = await verifySession()
+    return apiRequest<GramDepositQuote>({
+      method: 'GET',
+      endpoint: `/deposits/ton/quote?amount=${data}`,
+      token,
+    })
+  })
+
 interface PaymentRequest {
   amount: string
   currency: string
