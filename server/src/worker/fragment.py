@@ -16,6 +16,7 @@ log: Logger = structlog.get_logger()
 
 @broker.on_event(TaskiqEvents.WORKER_STARTUP)
 async def create_fragment(state: TaskiqState) -> None:
+    # Own login and session file (FRAG_FRAGMENT_SESSION_PATH), separate from the app's.
     ton_connect = TonConnect.from_wallet(
         wallet=create_wallet(), tc_domain="fragment.com"
     )
