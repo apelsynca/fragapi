@@ -7,7 +7,7 @@ from src.stonfi.schemas import SwapSimulation
 
 log: Logger = structlog.get_logger()
 
-# STON.fi addresses native TON with the zero address
+# STON.fi addresses native GRAM with the zero address
 TON_ADDRESS = "EQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAM9c"
 
 

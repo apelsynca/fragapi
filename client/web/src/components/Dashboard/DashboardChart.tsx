@@ -16,6 +16,7 @@ import {
   ChartTooltipContent,
 } from '#/components/ui/chart'
 import { getLocale } from '#/paraglide/runtime'
+import { currencyLabel } from '#/lib/money'
 import { transactionChartOptions, userMeOptions } from '#/lib/queries'
 import { m } from '#/paraglide/messages'
 
@@ -46,7 +47,7 @@ export default function DashboardChart() {
           <CardTitle>{m.stats_transaction_stats()}</CardTitle>
           <CardDescription>
             {m.stats_90days_chart({
-              currency: user.balanceCurrency.toUpperCase(),
+              currency: currencyLabel[user.balanceCurrency],
             })}
           </CardDescription>
         </div>

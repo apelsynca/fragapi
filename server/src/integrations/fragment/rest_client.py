@@ -167,7 +167,7 @@ class FragmentRestClient:
 
         ton_rate_match = re.search(r'"tonRate":(\d+.?\d+)', text)
         if ton_rate_match is None:
-            raise FragmentError("No ton rate")
+            raise FragmentError("No GRAM exchange rate")
         ton_rate_match = float(ton_rate_match.group(1))
 
         return MainPageTokens(

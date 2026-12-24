@@ -17,7 +17,7 @@ router = APIRouter(
     "/me",
     response_model=UserRead,
     summary="Get Me",
-    description="balanceCurrency is ton before cutover and usdt afterwards. Service fees are deducted from owedBalance first. The purchase price, network fee and any remaining service fee are deducted from balance. Restorations are internal credits, not deposits.",
+    description="`balanceCurrency` is `ton` (GRAM) before cutover and `usdt` afterwards. Service fees are deducted from owedBalance first. The purchase price, network fee and any remaining service fee are deducted from balance. Restorations are internal credits, not deposits.",
 )
 async def get_api_user_me(
     auth_subject: auth.UserRead, session: AsyncSession = Depends(get_db_session)

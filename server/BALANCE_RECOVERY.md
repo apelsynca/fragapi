@@ -1,4 +1,4 @@
-# Balance recovery (TON → owed USDT)
+# Balance recovery (GRAM → owed USDT)
 
 Use **`recovery`**, never `run` or `finalize`, for an unfunded cutover. The latter
 commands are the original funded conversion path. Do not start another migration
@@ -26,9 +26,9 @@ operation is needed for `recovery`.
 
    Use decimal strings with original precision, not rounded UI values. There is
    no automatic correction or override. Investigate discrepancies before retrying.
-3. Approve and document the fixed USDT-per-TON rate, source, timestamp, and terms.
+3. Approve and document the fixed USDT-per-GRAM rate, source, timestamp, and terms.
    Each positive balance rounds **up** to the next whole micro-USDT if necessary,
-   never down. The original TON amount and rate stay available for audit.
+   never down. The original GRAM amount and rate stay available for audit.
 4. Rehearse on an isolated copy first. From `server/`, check your target database
    and apply the reviewed Alembic migrations (`uv run alembic upgrade head`).
    The schema changes `balance` and the rate from floats to decimal via round-trip
@@ -78,7 +78,7 @@ uv run python -m scripts.migrate_balances_to_usdt recovery \
   --rate "$RATE" --verified-balances "$CSV"
 ```
 
-Without a CSV, preview is explicitly unverified. Confirm the user counts, TON
+Without a CSV, preview is explicitly unverified. Confirm the user counts, GRAM
 sum, rate and USDT liability independently. Set `EXPECTED_OWED` to the exact
 six-decimal outstanding figure only after approval. The following **writes** the
 cutover, without a second prompt:
@@ -226,11 +226,11 @@ completes, deposits and purchases do not require additional address configuratio
    and monitor destinations, exchange rates and wallet outflows. A compromised
    provider could redirect funds even if the remaining checks pass.
    - Check purchase forward amounts and excess return addresses against
-     `src/transaction/utils.py`. `FRAG_FRAGMENT_MAX_GAS_TON` defaults to 0.25 per message.
-   - Check swap gas (`FRAG_STONFI_MAX_GAS_TON`, default 0.5) and slippage.
+     `src/transaction/utils.py`. `FRAG_FRAGMENT_MAX_GAS_TON` defaults to 0.25 GRAM per message.
+   - Check swap gas (`FRAG_STONFI_MAX_GAS_TON`, default 0.5 GRAM) and slippage.
      Validate the market price independently. A quote is not a trusted price oracle.
 5. Before enabling customers, use an authorized, capped canary account to verify
-   USDT notification, TON conversion, the actual trace and gas, receipt amounts,
+   USDT notification, GRAM conversion, the actual trace and gas, receipt amounts,
    purchase fulfillment and balances. Check English/Russian clients. Verify the
    retry scheduler is running. Publish API docs against the updated OpenAPI schema.
    Halt on a mismatch. Do not use real user money for canaries.
@@ -248,8 +248,8 @@ uv run python -m scripts.check_reserves \
 
 This runs a read-only repeatable-read snapshot. Omit `--restore-usdt` to check
 current spendable balances. A nonzero exit blocks release. It checks recorded
-liabilities, unresolved USDT purchase hashes, pending conversions, older TON
-credits lacking receipts, and `FRAG_WALLET_TON_GAS_RESERVE` (default 3 TON).
+liabilities, unresolved USDT purchase hashes, pending conversions, older GRAM
+credits lacking receipts, and `FRAG_WALLET_TON_GAS_RESERVE` (default 3 GRAM).
 It does **not** query the chain, prove fulfillment, lock funds, or enforce coverage
 in backoffice. A chain hash alone is not proof every item in a batch succeeded.
 Check pending/expired requests and legacy transactions against chain records.

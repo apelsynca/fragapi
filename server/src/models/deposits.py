@@ -15,7 +15,7 @@ if TYPE_CHECKING:
 
 class DepositStatus(StrEnum):
     pending = "pending"
-    converting = "converting"  # TON received, being swapped to USDT
+    converting = "converting"  # GRAM received, being swapped to USDT
     failed = "failed"
     completed = "completed"
 
@@ -32,7 +32,7 @@ class Deposit(RecordModel):
     amount: Mapped[float]  # in `currency`, just as amount (not nano)
     # USDT that was added to the balance (= amount for USDT deposits)
     credited_amount: Mapped[float | None] = mapped_column(default=None)
-    # outgoing STON.fi swap of a TON deposit
+    # outgoing STON.fi swap of a GRAM deposit
     swap_message_hash: Mapped[str | None] = mapped_column(unique=True, default=None)
     swap_router: Mapped[str | None]
     swap_usdt_wallet: Mapped[str | None]

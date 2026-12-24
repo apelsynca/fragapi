@@ -261,7 +261,7 @@ class TransactionService:
         return result
 
     async def _usdt_amount_expression(self, session: AsyncSession):
-        """Transaction amount in USDT, TON ones at the balance migration rate."""
+        """Transaction amount in USDT, GRAM ones at the balance migration rate."""
         migration = await balance_migration_service.get(session)
         if migration is None:
             return Transaction.amount

@@ -72,7 +72,7 @@ export default function HowItWorks() {
     },
     {
       title: 'Пополните баланс',
-      text: 'Переведите USDT или TON со своего кошелька. TON конвертируются в USDT.',
+      text: 'Переведите USDT или GRAM со своего кошелька. GRAM конвертируются в USDT.',
     },
     {
       title: 'Создайте токен и отправьте запрос',

@@ -120,7 +120,7 @@ async def test_access_and_logout(office: httpx.AsyncClient) -> None:
     )
     assert len(chart_days(page)) == 30
     assert page.headers["cache-control"] == "no-store"
-    assert page.text.count("<dd>0.00 <small>TON</small>") == 5
+    assert page.text.count("<dd>0.00 <small>GRAM</small>") == 5
     assert page.text.count("<dd>0</dd>") == 2
     token = office.cookies[COOKIE]
     assert (await office.post(LOGOUT)).status_code == 403
@@ -339,7 +339,7 @@ async def test_daily_deposits(
     page = await office.get(BASE + "?days=7&period=balance&page=2")
     assert "Deposits today</dt><dd>5.50 " in page.text
     assert "All-time deposits</dt><dd>57.50 " in page.text
-    assert "<strong>17.50 TON</strong>" in page.text
+    assert "<strong>17.50 GRAM</strong>" in page.text
     assert "?days=90&amp;period=balance&amp;page=2#activity" in page.text
     assert "?days=7&amp;period=today#users" in page.text
     days = chart_days(page)
@@ -378,7 +378,7 @@ async def test_dashboard_uses_usdt_after_migration(
         )
     await sign_in(office)
     page = await office.get(BASE)
-    # Fixture rate is 1.25. Only legacy TON amounts need conversion.
+    # Fixture rate is 1.25. Only legacy GRAM amounts need conversion.
     assert "All-time volume</dt><dd>6.00 <small>USDT" in page.text
     assert "All-time deposits</dt><dd>12.50 <small>USDT" in page.text
     assert "<strong>6.00</strong>" in page.text

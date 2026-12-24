@@ -86,15 +86,15 @@ it('keeps owed funds out of the available balance and hides them after restorati
   expect(screen.queryByText(m.stats_owed())).toBeNull()
 })
 
-it('does not present legacy TON as spendable USDT', () => {
+it('does not present legacy GRAM as spendable USDT', () => {
   dashboard(0, 'ton')
-  expect(screen.getByText('3.00 TON')).toBeTruthy()
+  expect(screen.getByText('3.00 GRAM')).toBeTruthy()
   expect(screen.queryByText(m.deposit())).toBeNull()
 })
 
-it('replaces cached TON spending totals when the account moves to USDT', async () => {
+it('replaces cached GRAM spending totals when the account moves to USDT', async () => {
   const client = dashboard(0, 'ton')
-  expect(screen.getByText('10.00 TON')).toBeTruthy()
+  expect(screen.getByText('10.00 GRAM')).toBeTruthy()
   client.setQueryData(['stats', 'usdt'], {
     totalSpend: 15,
     starsTotalSpend: 12,
@@ -130,6 +130,7 @@ it('uses only recorded credits and distinguishes missing credits from zero', () 
       ]}
     />,
   )
+  expect(screen.getAllByText('2.00 GRAM')).toHaveLength(5)
   expect(screen.getByText('+4.500001 USDT')).toBeTruthy()
   expect(screen.getByText('+0.00 USDT')).toBeTruthy()
   expect(screen.getByText(m.deposit_legacy())).toBeTruthy()
@@ -147,9 +148,12 @@ async function openDeposit() {
   }
 }
 
-it.each(['ton', 'usdt'])(
+it.each([
+  ['ton', 'GRAM'],
+  ['usdt', 'USDT'],
+])(
   'sends the prepared %s message from the connected wallet',
-  async (currency) => {
+  async (currency, label) => {
     const { input, submit } = await openDeposit()
     const message = {
       address: 'contract',
@@ -159,7 +163,7 @@ it.each(['ton', 'usdt'])(
     mocks.prepare.mockResolvedValueOnce(message)
     fireEvent.change(input, { target: { value: '1' } })
     expect(submit.hasAttribute('disabled')).toBe(true)
-    fireEvent.click(screen.getByText(currency.toUpperCase()))
+    fireEvent.click(screen.getByText(label))
     const amount = currency === 'ton' ? '0.500000001' : '2.000001'
     fireEvent.change(input, { target: { value: amount } })
     fireEvent.click(submit)

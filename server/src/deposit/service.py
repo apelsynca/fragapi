@@ -40,7 +40,7 @@ from src.worker import enqueue_task
 
 log: Logger = structlog.get_logger()
 
-USDT_DEPOSIT_FORWARD_AMOUNT = 1  # nano TON
+USDT_DEPOSIT_FORWARD_AMOUNT = 1  # nanoGRAM
 USDT_DEPOSIT_TON_AMOUNT = to_nano("0.05")
 
 
@@ -168,7 +168,7 @@ class DepositService:
         if currency == Currency.ton and Decimal(str(amount)) != to_amount(
             to_nano(amount)
         ):
-            raise BadRequest("TON deposits support at most nine decimals")
+            raise BadRequest("GRAM deposits support at most nine decimals")
         min_amount = (
             settings.MIN_TON_DEPOSIT_AMOUNT
             if currency == Currency.ton
@@ -176,7 +176,7 @@ class DepositService:
         )
         if amount < min_amount:
             raise BadRequest(
-                f"Minimal {currency.value.upper()} deposit amount is {min_amount}"
+                f"Minimal {currency.label} deposit amount is {min_amount}"
             )
 
         if currency == Currency.usdt:
@@ -217,11 +217,11 @@ class DepositService:
 
         deposit.ton_transaction = transaction
 
-        # Do not let a pre-cutover TON credit land after the USDT cutover.
+        # Do not let a pre-cutover GRAM credit land after the USDT cutover.
         await session.execute(text("LOCK TABLE balance_migrations IN SHARE MODE"))
         if not await balance_migration_service.is_migrated(session):
-            # A deposit requested before the migration, balance is still in TON
-            # and this TON gets swapped together with the wallet.
+            # A deposit requested before the migration, balance is still in GRAM
+            # and this GRAM gets swapped together with the wallet.
             await self._credit(session, deposit=deposit, amount=transaction_amount)
             return
 
@@ -272,7 +272,7 @@ class DepositService:
 
         if deposit.currency != currency:
             raise BadRequest(
-                f"Deposit is in {deposit.currency.value}, not {currency.value}"
+                f"Deposit is in {deposit.currency.label}, not {currency.label}"
             )
 
         return deposit

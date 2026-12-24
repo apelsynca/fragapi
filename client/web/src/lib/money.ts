@@ -1,5 +1,11 @@
 export type Currency = 'usdt' | 'ton'
 
+// The API uses 'ton' for the native coin of the TON network.
+export const currencyLabel: Record<Currency, string> = {
+  ton: 'GRAM',
+  usdt: 'USDT',
+}
+
 const summaryAmount = new Intl.NumberFormat('en-US', {
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,
@@ -7,13 +13,13 @@ const summaryAmount = new Intl.NumberFormat('en-US', {
 })
 
 export function formatBalance(amount: number, currency: Currency) {
-  return `${summaryAmount.format(amount)} ${currency.toUpperCase()}`
+  return `${summaryAmount.format(amount)} ${currencyLabel[currency]}`
 }
 
-// Keep micro-USDT, nano-TON and sub-cent purchase fees visible.
+// Keep micro-USDT, nanoGRAM and sub-cent purchase fees visible.
 export function formatMoney(amount: number, currency: Currency) {
   const value = amount.toFixed(9).replace(/(\.\d{2}.*?)0+$/, '$1')
-  return `${value} ${currency.toUpperCase()}`
+  return `${value} ${currencyLabel[currency]}`
 }
 
 // Accept a decimal comma too, but never silently strip or truncate digits.

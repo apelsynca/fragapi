@@ -26,14 +26,14 @@ class Snapshot:
 
     @property
     def currency(self) -> str:
-        return "USDT" if self.migration_rate is not None else "TON"
+        return "USDT" if self.migration_rate is not None else "GRAM"
 
 
 def _amount(model: type[Transaction] | type[Deposit], rate: float | None):
     if rate is None:
         return model.amount
     if model is Deposit:
-        # Legacy TON credits predate the USDT credited_amount field.
+        # Legacy GRAM credits predate the USDT credited_amount field.
         return func.coalesce(Deposit.credited_amount, Deposit.amount * rate)
     return case(
         (Transaction.currency == Currency.ton, Transaction.amount * rate),

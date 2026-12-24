@@ -60,10 +60,10 @@ class Settings(BaseSettings):
 
     USDT_MASTER_ADDRESS: str = "EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs"
     FRAGMENT_MAX_GAS_TON: float = Field(gt=0, le=1, default=0.25)
-    # TON that always stays on the wallet to pay gas for USDT transfers / swaps
+    # GRAM that always stays on the wallet to pay gas for USDT transfers / swaps
     WALLET_TON_GAS_RESERVE: float = Field(ge=0, default=3)
 
-    # STON.fi (TON -> USDT swaps)
+    # STON.fi (GRAM -> USDT swaps)
     STONFI_MAX_GAS_TON: float = Field(gt=0, le=1, default=0.5)
     STONFI_API_URL: str = "https://api.ston.fi"
     STONFI_SLIPPAGE_TOLERANCE: float = Field(gt=0, lt=1, default=0.01)

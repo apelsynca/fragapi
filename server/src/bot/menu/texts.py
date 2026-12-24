@@ -16,7 +16,7 @@ AUTHORIZATION_SUCCESS = "🚪 Авторизовал.\n\nЧтобы войти �
 def balances(balance: Decimal, owed: Decimal, *, migrated: bool, english: bool) -> str:
     if not migrated:
         label = "Balance before migration" if english else "Баланс до перехода на USDT"
-        return f"{label}: <b>{balance:f} TON</b>"
+        return f"{label}: <b>{balance:f} GRAM</b>"
 
     label = "Available" if english else "Доступно"
     amount = f"{balance:.9f}".rstrip("0").rstrip(".")

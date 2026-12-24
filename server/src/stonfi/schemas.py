@@ -18,7 +18,7 @@ class StonfiGasParams(BaseModel):
 class SwapSimulation(BaseModel):
     offer_address: str
     ask_address: str
-    offer_jetton_wallet: str  # router's pTON wallet for TON offers
+    offer_jetton_wallet: str  # router's pTON wallet for GRAM offers
     ask_jetton_wallet: str  # router's ask jetton wallet
     router_address: str
     router: StonfiRouter

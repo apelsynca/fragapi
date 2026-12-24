@@ -57,7 +57,7 @@ class WalletManager:
     ) -> WalletV5R1:
         """
         Wallet that can send `usdt_units` USDT from its own jetton wallet,
-        attaching `ton_amount` nano TON for gas.
+        attaching `ton_amount` nanoGRAM for gas.
         """
         selected_wallet = self.wallet
 
@@ -69,7 +69,7 @@ class WalletManager:
         await selected_wallet.refresh()
         if ton_amount <= 0 or usdt_units <= 0 or selected_wallet.balance <= ton_amount:
             raise WalletManagerError(
-                f"There is no wallet with TON for the gas amount = {ton_amount}"
+                f"No wallet has enough GRAM for gas ({ton_amount} nanoGRAM)"
             )
 
         usdt_balance = await self.get_usdt_balance()
@@ -81,6 +81,6 @@ class WalletManager:
         return selected_wallet
 
     async def get_swappable_ton(self) -> int:
-        """Nano TON that can be swapped while keeping the gas reserve."""
+        """Amount in nanoGRAM available for swaps after reserving gas."""
         balance = await self.get_balance()
         return max(0, balance - to_nano(settings.WALLET_TON_GAS_RESERVE))

@@ -61,27 +61,29 @@ FragAPI — это HTTP API для [Fragment](https://fragment.com) с [откр
 
 ## Баланс и комиссии
 
-Перед покупкой запросите [`GET /v1/users/me`](/ru/docs/api/users/get_api_user_me). Поле `balance` показывает доступный баланс в валюте `balanceCurrency`: `ton` до перехода на USDT и `usdt` после. Для покупок и новых пополнений дождитесь значения `usdt`.
+Перед покупкой запросите [`GET /v1/users/me`](/ru/docs/api/users/get_api_user_me). Поле `balance` показывает доступный баланс в валюте `balanceCurrency`: `ton` (GRAM) до перехода на USDT и `usdt` после. Для покупок и новых пополнений дождитесь значения `usdt`.
 
 К цене каждой покупки, в том числе каждой успешной позиции массового заказа, FragAPI прибавляет **комиссию сети 0,03 USDT**. От этой суммы рассчитывается комиссия сервиса.
 
 - Из `owedBalance` автоматически оплачивается только комиссия сервиса. Эти средства в USDT нельзя потратить на саму покупку или комиссию сети.
 - С `balance` списываются цена покупки, комиссия сети и непокрытая часть комиссии сервиса. При восстановлении средств `owedBalance` уменьшается, а `balance` увеличивается на ту же сумму. Новая запись о пополнении не создаётся.
 
-В ответе на покупку `amount` показывает списание с `balance` в USDT. В [`GET /v1/transactions`](/ru/docs/api/transactions/list_transactions) поле `commissionFromOwed` отдельно показывает списание с `owedBalance` в USDT. Прежде чем складывать суммы, проверьте `currency` каждой операции: старые покупки могут быть в `ton`.
+В ответе на покупку `amount` показывает списание с `balance` в USDT. В [`GET /v1/transactions`](/ru/docs/api/transactions/list_transactions) поле `commissionFromOwed` отдельно показывает списание с `owedBalance` в USDT. Прежде чем складывать суммы, проверьте `currency` каждой операции: старые покупки могут быть в GRAM (`ton`).
 
 ## Пополнение в сети TON
+
+**TON** — сеть, **GRAM** — её монета. В API по-прежнему используется `ton` в кодах валют и адресах методов пополнения, а `tonAmount` — для оплаты газа. В одном GRAM — 1 000 000 000 наноGRAM.
 
 Передайте `amount` в строке запроса, например `POST /v1/deposits/usdt/memo?amount=10`. Для каждого перевода запрашивайте новые реквизиты. Отправьте точную сумму из ответа **один раз**. При ответе `503` не отправляйте средства.
 
 | Валюта | Перевод с комментарием | Перевод с payload |
 | --- | --- | --- |
-| USDT в сети TON (сумма усекается до 6 знаков после запятой) | [Отправьте USDT](/ru/docs/api/deposit/request_usdt_deposit_via_memo) на `address` с комментарием `memo`. Для уведомления укажите ненулевую сумму пересылки TON (forward amount). | [Отправьте payload](/ru/docs/api/deposit/request_usdt_deposit) на **свой jetton-кошелёк USDT**, приложив `tonAmount` в наноTON для оплаты газа. Поле `amount` указано в минимальных единицах USDT. Не отправляйте TON на `destination`. |
-| TON (до 9 знаков после запятой) | [Отправьте TON](/ru/docs/api/deposit/request_ton_deposit_via_memo) на `address` с комментарием `memo`. | [Отправьте payload](/ru/docs/api/deposit/request_ton_deposit) на `address` с суммой `amount` в наноTON. |
+| USDT в сети TON (сумма усекается до 6 знаков после запятой) | [Отправьте USDT](/ru/docs/api/deposit/request_usdt_deposit_via_memo) на `address` с комментарием `memo`. Для уведомления укажите ненулевую сумму пересылки GRAM (forward amount). | [Отправьте payload](/ru/docs/api/deposit/request_usdt_deposit) на **свой jetton-кошелёк USDT**, приложив `tonAmount` в наноGRAM для оплаты газа. Поле `amount` указано в минимальных единицах USDT. Не отправляйте GRAM на `destination`. |
+| GRAM (до 9 знаков после запятой) | [Отправьте GRAM](/ru/docs/api/deposit/request_ton_deposit_via_memo) на `address` с комментарием `memo`. | [Отправьте payload](/ru/docs/api/deposit/request_ton_deposit) на `address` с суммой `amount` в наноGRAM. |
 
-При любом способе перевода USDT проверьте `jettonMasterAddress`. Депозиты в TON конвертируются через STON.fi. При статусе `converting` дождитесь завершения обмена, не повторяйте перевод. После подтверждения обмена на баланс поступят USDT за вычетом расчётной комиссии сети.
+При любом способе перевода USDT проверьте `jettonMasterAddress`. Депозиты в GRAM конвертируются через STON.fi. При статусе `converting` дождитесь завершения обмена, не повторяйте перевод. После подтверждения обмена на баланс поступят USDT за вычетом расчётной комиссии сети.
 
-Для [истории пополнений](/ru/docs/api/deposit/list_deposits) нужна сессия панели. С API-токеном `GET /v1/deposits/` вернёт `401`. Для проверки доступного баланса используйте `GET /v1/users/me`. Запросы со статусом `pending` в историю не входят. Поле `amount` указано в исходной валюте `currency`, а `creditedAmount` — сумма зачисления в USDT. До завершения операции и для старых зачислений в TON значение `creditedAmount` равно `null`.
+Для [истории пополнений](/ru/docs/api/deposit/list_deposits) нужна сессия панели. С API-токеном `GET /v1/deposits/` вернёт `401`. Для проверки доступного баланса используйте `GET /v1/users/me`. Запросы со статусом `pending` в историю не входят. Поле `amount` указано в исходной валюте `currency`, а `creditedAmount` — сумма зачисления в USDT. До завершения операции и для старых зачислений в GRAM значение `creditedAmount` равно `null`.
 
 ---
 

@@ -30,13 +30,13 @@ class DepositTonMemoResponse(Schema):
 class DepositUsdtRequestMessage(Schema):
     """
     TonConnect message of a USDT jetton transfer. Send it to YOUR OWN
-    USDT jetton wallet address (of `jetton_master_address`), with `ton_amount`.
+    USDT jetton wallet address (of `jettonMasterAddress`), with `tonAmount` nanoGRAM.
     """
 
     jetton_master_address: str
     destination: Annotated[str, Field(description="FragAPI wallet address")]
     amount: Annotated[str, Field(description="USDT amount in base units (6 decimals)")]
-    ton_amount: Annotated[str, Field(description="nano TON to attach for gas")]
+    ton_amount: Annotated[str, Field(description="nanoGRAM to attach for gas")]
     payload: Annotated[str, Field(description="base64 jetton transfer body")]
 
 

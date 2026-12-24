@@ -22,7 +22,7 @@ function credit(deposit: Deposit) {
     case 'failed':
       return <span className="text-destructive">{m.deposit_failed()}</span>
     case 'completed':
-      // Pre-cutover TON deposits have no USDT credit.
+      // Pre-cutover GRAM deposits have no USDT credit.
       if (deposit.creditedAmount === null) return m.deposit_legacy()
       return (
         <span className="font-medium text-emerald-700 dark:text-emerald-300">

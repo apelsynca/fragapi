@@ -14,7 +14,7 @@
 # v1.1.0 (x.07.2026)
 
 - feat: setting (non-ext) transaction hashes after the transaction is send
-- feat: setting transaction hashes for TON deposits (via task at later stage)
+- feat: setting transaction hashes for GRAM deposits (via task at later stage)
 - feat: redis recipient caching
 - feat: improved admin logs
 - fix: api tokens `expires_in` field

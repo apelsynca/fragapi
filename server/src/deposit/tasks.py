@@ -188,7 +188,7 @@ async def _send_swap(
 async def deposit_resume_ton_conversions(
     session: Annotated[AsyncSession, TaskiqDepends(get_async_session)],
 ) -> None:
-    """Re-enqueue TON deposits whose conversion ran out of retries."""
+    """Re-enqueue GRAM deposits whose conversion ran out of retries."""
     migration = await balance_migration_service.get(session)
     if migration is None:
         return

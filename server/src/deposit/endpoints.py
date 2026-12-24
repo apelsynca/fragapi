@@ -49,9 +49,9 @@ async def request_usdt_tonconnect(
 
 @router.post(
     "/ton",
-    summary="Request a TON deposit",
+    summary="Request a GRAM deposit",
     description=(
-        "Send the returned amount (a string in nanoTON) and payload to address once. "
+        "Send the returned `amount` (a string in nanoGRAM) and `payload` to `address` once. "
         "Credit is in USDT after verified swap settlement, less estimated gas."
     ),
     responses=error_responses(400),
@@ -59,7 +59,7 @@ async def request_usdt_tonconnect(
 async def request_ton_deposit(
     auth_subject: auth.DepositRequest,
     amount: float = Query(
-        ..., description="Amount in TON (up to 9 decimals)", gt=0, allow_inf_nan=False
+        ..., description="Amount in GRAM (up to 9 decimals)", gt=0, allow_inf_nan=False
     ),
     session: AsyncSession = Depends(get_db_session),
 ) -> DepositTonRequestMessage:
@@ -70,17 +70,17 @@ async def request_ton_deposit(
 
 @router.post(
     "/ton/memo",
-    summary="Request a TON deposit with memo",
+    summary="Request a GRAM deposit with memo",
     responses=error_responses(400),
     description=(
-        "Send the exact TON amount once with the returned plain-text memo. "
+        "Send the exact `amount` in GRAM once with the returned plain-text `memo`. "
         "Credit is in USDT after verified swap settlement, less estimated gas."
     ),
 )
 async def request_ton_deposit_via_memo(
     auth_subject: auth.DepositRequest,
     amount: float = Query(
-        ..., description="Amount in TON (up to 9 decimals)", gt=0, allow_inf_nan=False
+        ..., description="Amount in GRAM (up to 9 decimals)", gt=0, allow_inf_nan=False
     ),
     session: AsyncSession = Depends(get_db_session),
 ) -> DepositTonMemoResponse:
@@ -95,7 +95,9 @@ async def request_ton_deposit_via_memo(
     responses=error_responses(400),
     description=(
         "USDT on TON only. "
-        "Send the returned payload once to your own USDT jetton wallet for jettonMasterAddress with tonAmount nanoTON for gas. Do not send TON directly to destination."
+        "Send the returned `payload` once to your own USDT jetton wallet for "
+        "`jettonMasterAddress` with `tonAmount` nanoGRAM for gas. "
+        "Do not send GRAM directly to `destination`."
     ),
 )
 async def request_usdt_deposit(
@@ -117,7 +119,11 @@ async def request_usdt_deposit(
     "/usdt/memo",
     summary="Request a USDT deposit with memo",
     responses=error_responses(400),
-    description="Send the exact returned amount of USDT on TON once with the returned memo and a nonzero forward TON amount for notification. Verify jettonMasterAddress.",
+    description=(
+        "Send the exact returned amount of USDT on TON once with the returned "
+        "`memo`. Forward a nonzero amount of GRAM for the transfer notification. "
+        "Verify `jettonMasterAddress`."
+    ),
 )
 async def request_usdt_deposit_via_memo(
     auth_subject: auth.DepositRequest,
@@ -139,10 +145,10 @@ async def request_usdt_deposit_via_memo(
     summary="Deposits list",
     description=(
         "Requires a dashboard session. API tokens receive 401. Pending deposits are "
-        "omitted. `amount` is in the original `currency`. While a TON deposit is "
+        "omitted. `amount` is in the original `currency` (`ton` means GRAM). While a GRAM deposit is "
         "`converting`, wait for settlement; do not send it again. `creditedAmount` "
         "is the USDT credited after fees, or null before settlement and for legacy "
-        "TON credits."
+        "GRAM credits."
     ),
 )
 async def list_deposits(

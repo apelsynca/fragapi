@@ -4,7 +4,7 @@ from typing import NamedTuple
 from src.config import settings
 from src.kit.jetton import USDT_DECIMALS
 
-# Gas of a USDT jetton transfer (~0.02 GRAM, the rest of attached TON returns)
+# Gas of a USDT jetton transfer (~0.02 GRAM, the rest of attached GRAM returns)
 USDT_NETWORK_FEE = 0.03  # in USDT
 
 

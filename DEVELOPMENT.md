@@ -9,7 +9,7 @@ Server: `./server/docker-compose.yml` (has info how to start the server locally)
 Client: `./client/package.json` - (fill .env and do `bun install` + `bun dev`)
 Docs: `./docs/package.json` - (just do `bun install` + `bun dev`)
 
-### TON deposit callbacks
+### Deposit callbacks on the TON network
 
 Before enabling `POST /v1/tonapi/webhook`, set these server environment variables:
 

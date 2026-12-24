@@ -7,7 +7,7 @@ from src.models import BalanceMigration
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.ton_connect import USDT_JETTON_WALLET_ADDRESS
 
-MIGRATION_RATE = 1.25  # USDT per TON
+MIGRATION_RATE = 1.25  # USDT per GRAM
 
 
 @pytest.fixture(autouse=True)

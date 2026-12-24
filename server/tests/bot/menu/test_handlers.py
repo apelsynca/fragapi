@@ -110,7 +110,7 @@ async def test_menu_authorized_answers_right_text_and_keyboard(
         text=texts.MENU.format(
             emoji=custom_emoji.FRAGMENT_ANIMATED.html,
             full_name="Firstiie",
-            balances=f"Баланс до перехода на USDT: <b>{user.balance:f} TON</b>",
+            balances=f"Баланс до перехода на USDT: <b>{user.balance:f} GRAM</b>",
             channel_url=settings.TELEGRAM_CHANNEL_URL,
             chat_url=settings.TELEGRAM_CHAT_URL,
         ),

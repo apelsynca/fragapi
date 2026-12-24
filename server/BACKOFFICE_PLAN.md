@@ -39,7 +39,7 @@ page reload refreshes the numbers.
 - Compute UTC midnight and the next midnight once per request. Filter `created_at` using `[start, end)`. Today is the current partial day, not the last 24 hours or yesterday's completed notification period.
 - Match `transactions_log_daily_stats` in `src/transaction/tasks.py`: volume includes fees and counts created transactions, including unsent rows. This is **not** confirmed settlement volume. Do not copy the `sent_at` filter from `src/stats/service.py`, which measures different quantities.
 - Daily users means registrations, not distinct buyers. Use explicit card labels so the distinction is visible.
-- Display volume in TON to two decimals and counts as integers. Empty tables yield `0.00 TON` and `0`, not missing values.
+- Display volume in GRAM to two decimals and counts as integers. Empty tables yield `0.00 GRAM` and `0`, not missing values.
 
 ## Implementation order
 

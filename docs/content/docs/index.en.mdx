@@ -61,27 +61,29 @@ Use the [dashboard](https://fragapi.com/dashboard) for purchase statistics and d
 
 ## Balance and fees
 
-Check [`GET /v1/users/me`](/en/docs/api/users/get_api_user_me) before buying. `balance` is available in `balanceCurrency`: `ton` before migration and `usdt` afterwards. Wait for `usdt` before buying or requesting a deposit.
+Check [`GET /v1/users/me`](/en/docs/api/users/get_api_user_me) before buying. `balance` is available in `balanceCurrency`: `ton` (GRAM) before migration and `usdt` afterwards. Wait for `usdt` before buying or requesting a deposit.
 
 For each purchase, including each successful bulk item, FragAPI adds a **0.03 USDT network fee** to the price and calculates the service fee on that sum.
 
 - `owedBalance` is outstanding USDT. It automatically covers the service fee first, but cannot pay the price or network fee.
 - `balance` pays the price, the network fee and any remaining service fee. When funds are restored, the same amount moves from `owedBalance` to `balance` without creating a deposit.
 
-The purchase response's `amount` is the USDT taken from `balance`. In [`GET /v1/transactions`](/en/docs/api/transactions/list_transactions), `commissionFromOwed` shows the separate USDT debit from `owedBalance`. Check each row's `currency` before adding amounts: older purchases may be in `ton`.
+The purchase response's `amount` is the USDT taken from `balance`. In [`GET /v1/transactions`](/en/docs/api/transactions/list_transactions), `commissionFromOwed` shows the separate USDT debit from `owedBalance`. Check each row's `currency` before adding amounts: older purchases may be in GRAM (`ton`).
 
 ## Deposits on TON
+
+**TON** is the network. **GRAM** is its native coin. The API still uses `ton` in currency codes and deposit paths, and `tonAmount` for gas. One GRAM equals 1,000,000,000 nanoGRAM.
 
 Pass `amount` as a query parameter, for example `POST /v1/deposits/usdt/memo?amount=10`. Request fresh instructions for each transfer. Send the exact returned amount **once**. If the request returns `503`, do not send funds.
 
 | Asset | Memo transfer | Payload transfer |
 | --- | --- | --- |
-| USDT on TON (truncated to 6 decimals) | [Send USDT](/en/docs/api/deposit/request_usdt_deposit_via_memo) to `address` with `memo` and a nonzero forward TON amount for notification. | [Send the payload](/en/docs/api/deposit/request_usdt_deposit) to **your own USDT jetton wallet** with `tonAmount` nanoTON for gas. `amount` is in USDT base units. Do not send TON to `destination`. |
-| TON (up to 9 decimals) | [Send TON](/en/docs/api/deposit/request_ton_deposit_via_memo) to `address` with `memo`. | [Send the payload](/en/docs/api/deposit/request_ton_deposit) to `address` with `amount` in nanoTON. |
+| USDT on TON (truncated to 6 decimals) | [Send USDT](/en/docs/api/deposit/request_usdt_deposit_via_memo) to `address` with `memo` and a nonzero forward GRAM amount for notification. | [Send the payload](/en/docs/api/deposit/request_usdt_deposit) to **your own USDT jetton wallet** with `tonAmount` nanoGRAM for gas. `amount` is in USDT base units. Do not send GRAM to `destination`. |
+| GRAM (up to 9 decimals) | [Send GRAM](/en/docs/api/deposit/request_ton_deposit_via_memo) to `address` with `memo`. | [Send the payload](/en/docs/api/deposit/request_ton_deposit) to `address` with `amount` in nanoGRAM. |
 
-For either USDT method, verify `jettonMasterAddress`. TON deposits are converted through STON.fi. While the status is `converting`, wait rather than paying again. The balance is credited only after the swap is verified, less estimated gas.
+For either USDT method, verify `jettonMasterAddress`. GRAM deposits are converted through STON.fi. While the status is `converting`, wait rather than paying again. The balance is credited only after the swap is verified, less estimated gas.
 
-[Deposit history](/en/docs/api/deposit/list_deposits) requires a dashboard session. API tokens receive `401` on `GET /v1/deposits/`; use `GET /v1/users/me` to check the available balance instead. History omits pending requests. `amount` is in the original `currency`; `creditedAmount` is the actual USDT credit, or `null` before settlement and for legacy TON credits.
+[Deposit history](/en/docs/api/deposit/list_deposits) requires a dashboard session. API tokens receive `401` on `GET /v1/deposits/`; use `GET /v1/users/me` to check the available balance instead. History omits pending requests. `amount` is in the original `currency`; `creditedAmount` is the actual USDT credit, or `null` before settlement and for legacy GRAM credits.
 
 ---
 

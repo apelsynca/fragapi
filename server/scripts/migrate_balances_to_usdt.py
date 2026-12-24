@@ -1,16 +1,16 @@
 """
-One-off migration of the wallet and of user balances from TON to USDT.
+One-off migration of the wallet and of user balances from GRAM to USDT.
 
 Recovery: use `recovery --rate ...` instead of `run` or `finalize`. This mode
 never swaps funds. It defaults to a read-only preview. See BALANCE_RECOVERY.md.
 
 Normal migration:
-1. Swaps the wallet's TON (minus `WALLET_TON_GAS_RESERVE`) to USDT via STON.fi.
+1. Swaps the wallet's GRAM (minus `WALLET_TON_GAS_RESERVE`) to USDT via STON.fi.
 2. Waits for the USDT to arrive and measures how much STON.fi actually gave.
-3. Multiplies every user balance by that rate (USDT per 1 TON) and records it.
+3. Multiplies every user balance by that rate (USDT per 1 GRAM) and records it.
 
 Until step 3 is committed, purchases and new deposits are refused (503),
-since balances are still TON valued.
+since balances are still GRAM valued.
 
     uv run python -m scripts.migrate_balances_to_usdt run --dry-run
     uv run python -m scripts.migrate_balances_to_usdt run
@@ -75,7 +75,7 @@ def _read_verified(path: Path) -> dict[int, Decimal]:
 
 @cli.command()
 def recovery(
-    rate: str = typer.Option(..., help="Approved USDT per TON, up to 10 decimals"),
+    rate: str = typer.Option(..., help="Approved USDT per GRAM, up to 10 decimals"),
     verified_balances: Path | None = typer.Option(
         None, help="Reconciled user_id,balance_ton CSV"
     ),
@@ -86,7 +86,7 @@ def recovery(
         None, help="Exact USDT total confirmed from preview"
     ),
 ) -> None:
-    """Move TON into owed USDT, with no wallet action. Default: read-only preview."""
+    """Move GRAM into owed USDT, with no wallet action. Default: read-only preview."""
     if apply and (verified_balances is None or expected_owed is None):
         raise typer.BadParameter(
             "--apply requires --verified-balances and --expected-owed"
@@ -112,8 +112,8 @@ def recovery(
         else "UNVERIFIED — no CSV supplied"
     )
     typer.echo(f"Users: {plan.users}; positive balances: {plan.affected}")
-    typer.echo(f"Original total: {plan.total_ton:f} TON")
-    typer.echo(f"Rate: {plan.rate:f} USDT per TON")
+    typer.echo(f"Original total: {plan.total_ton:f} GRAM")
+    typer.echo(f"Rate: {plan.rate:f} USDT per GRAM")
     typer.echo(f"Outstanding: {plan.total_owed:.6f} USDT (rounded up per user)")
     typer.echo("Spendable immediately after cutover: 0 USDT. No on-chain swap.")
 
@@ -181,14 +181,14 @@ async def _run(dry_run: bool, yes: bool) -> None:
         simulation = await stonfi_client.simulate_ton_to_usdt(swappable)
         offer = swappable - simulation.gas_params.forward_gas - PTON_V2_TON_TRANSFER_GAS
         if offer <= 0:
-            print(f"Nothing to swap, swappable TON: {to_amount(swappable)}")
+            print(f"Nothing to swap, swappable GRAM: {to_amount(swappable)}")
             raise typer.Exit(1)
         simulation = await stonfi_client.simulate_ton_to_usdt(offer)
 
         print(
-            f"Users balance total:   {users_ton_total:.4f} TON\n"
-            f"Gas reserve kept:      {settings.WALLET_TON_GAS_RESERVE} TON\n"
-            f"Swap offer:            {to_amount(offer)} TON\n"
+            f"Users balance total:   {users_ton_total:.4f} GRAM\n"
+            f"Gas reserve kept:      {settings.WALLET_TON_GAS_RESERVE} GRAM\n"
+            f"Swap offer:            {to_amount(offer)} GRAM\n"
             f"Expected:              {from_usdt_units(simulation.ask_units)} USDT\n"
             f"Minimum (slippage):    {from_usdt_units(simulation.min_ask_units)} USDT\n"
             f"Price impact:          {simulation.price_impact:.4%}\n"
@@ -274,7 +274,7 @@ async def _apply(
         await session.commit()
 
     print(
-        f"Migrated {migration.users_count} users at {migration.rate:.6f} USDT per TON."
+        f"Migrated {migration.users_count} users at {migration.rate:.6f} USDT per GRAM."
     )
 
 

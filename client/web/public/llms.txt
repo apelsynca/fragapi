@@ -1,13 +1,13 @@
 # FragAPI
 
-> FragAPI is an open-source HTTP API for Fragment. Buy Telegram Stars and Premium by username, look up Telegram gift models and fund a prepaid USDT balance with USDT on TON or with TON.
+> FragAPI is an open-source HTTP API for Fragment. Buy Telegram Stars and Premium by username, look up Telegram gift models and fund a prepaid USDT balance with USDT on TON or with GRAM.
 
 This site (fragapi.com) is the landing page and the dashboard. The documentation lives at https://docs.fragapi.com, which has its own llms.txt with a link to every page.
 
 - Base URL: `https://api.fragapi.com/v1`. Sandbox environment: `https://sandbox-api.fragapi.com/v1`.
 - Auth: send `Authorization: Bearer <API token>`. Tokens are created at https://fragapi.com/dashboard/api-tokens.
 - Check `balance` and `balanceCurrency` via `GET /v1/users/me`. New purchases are in USDT. The service fee is calculated on the price plus the 0.03 USDT network fee. `owedBalance` covers the service fee first; `balance` pays the price, network fee and any uncovered service fee.
-- `GET /v1/transactions` reports `amount` in the transaction's `currency` separately from `commissionFromOwed` in USDT. Historical transactions may be in TON.
+- `GET /v1/transactions` reports `amount` in the transaction's `currency` separately from `commissionFromOwed` in USDT. Historical transactions may be in GRAM (API currency code `ton`).
 - Limits, errors, the typical flow and every endpoint are described in the docs `llms.txt` below. Read it before writing code against the API.
 
 ## Docs

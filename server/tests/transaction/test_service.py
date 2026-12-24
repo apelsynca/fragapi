@@ -421,7 +421,7 @@ async def test_bulk_charge_debits_nothing_if_nothing_is_affordable(
 async def test_create_from_tc_raises_validation_if_not_jetton_transfer(
     session: AsyncSession, user: User
 ) -> None:
-    # a plain TON transfer with a comment, what "ton" payment method gives
+    # a plain GRAM transfer with a comment, what "ton" payment method gives
     tc_transaction = get_tc_transaction(
         messages=[
             TonConnectMessage(

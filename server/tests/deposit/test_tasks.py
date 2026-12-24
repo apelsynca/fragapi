@@ -135,7 +135,7 @@ async def test_convert_ton_credits_received_usdt_and_swaps_once(
     for _ in range(2):  # a redelivered job does nothing twice
         await convert(deposit, session, manager)
 
-    # actual receipt minus 0.045 TON of gas at the same rate
+    # actual receipt minus 0.045 GRAM of gas at the same rate
     expected = from_usdt_units(1_240_000 - math.ceil(45_000_000 * 1234708 / 10**9))
     assert deposit.status == DepositStatus.completed
     assert deposit.credited_amount == expected

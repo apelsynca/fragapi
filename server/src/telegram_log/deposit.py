@@ -24,9 +24,9 @@ def enqueue_new_deposit_admin_log_task(deposit: Deposit) -> None:
     credited_amount = deposit.credited_amount
     balance_currency = "USDT"
     if credited_amount is None and deposit.currency == Currency.ton:
-        # Outstanding TON request completed before the balance migration.
+        # Outstanding GRAM request completed before the balance migration.
         credited_amount = deposit.amount
-        balance_currency = "TON"
+        balance_currency = "GRAM"
     credited_amount = credited_amount or 0
     ton_transaction_field = (
         NEW_DEPOSIT_TON_TRANSACTION_TEXT.format(deposit.ton_transaction.hash)

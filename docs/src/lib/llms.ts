@@ -27,7 +27,7 @@ export function isDocsLanguage(lang: string) {
 
 const intro = `# FragAPI
 
-> FragAPI is an open-source HTTP API for Fragment. Buy Telegram Stars and Premium by username, look up Telegram gift models and fund a prepaid USDT balance with USDT on TON or with TON.
+> FragAPI is an open-source HTTP API for Fragment. Buy Telegram Stars and Premium by username, look up Telegram gift models and fund a prepaid USDT balance with USDT on TON or with GRAM.
 
 ## Basics
 
@@ -41,18 +41,20 @@ const intro = `# FragAPI
 2. If needed, request a deposit (see below). Check the available balance again before buying.
 3. Check the recipient with \`GET /v1/stars/recipient/{username}\` or \`GET /v1/premium/recipient/{username}\`.
 4. A real purchase uses \`POST /v1/stars/buy\` with \`{"username":"<username>","quantity":50}\` or \`POST /v1/premium/buy\` with \`{"username":"<username>","months":3}\`. Replace \`<username>\` with the verified recipient. Save \`transactionId\`, \`messageHash\` and \`amount\`. If the outcome is unclear, check history before retrying.
-5. \`GET /v1/transactions\`: read \`items\` and \`pagination\`. \`amount\` is the debit from \`balance\` in \`currency\` (older purchases may be in \`ton\`). \`commissionFromOwed\` is the separate USDT debit from \`owedBalance\`.
+5. \`GET /v1/transactions\`: read \`items\` and \`pagination\`. \`amount\` is the debit from \`balance\` in \`currency\` (older purchases may be in GRAM (\`ton\`)). \`commissionFromOwed\` is the separate USDT debit from \`owedBalance\`.
 
 For each purchase, including each successful bulk item, the service fee is calculated on the price plus a 0.03 USDT network fee. \`owedBalance\` covers the service fee first. Only the price, network fee and remaining service fee come from \`balance\`.
 
 ## Deposits
 
+TON is the network; GRAM is the native coin. Keep the API currency code \`ton\`, paths and field names such as \`tonAmount\` unchanged. One GRAM is 1,000,000,000 nanoGRAM.
+
 Pass \`amount\` in the query string, not a JSON body. Request fresh details for every transfer. Send the exact returned amount only once. Do not send funds on \`503\`.
 
-- USDT on TON: verify \`jettonMasterAddress\`. \`POST /v1/deposits/usdt/memo?amount=10\` returns an amount in USDT (truncated to six decimals). Send it to \`address\` with \`memo\` and a nonzero forward TON amount for notification.
-- \`POST /v1/deposits/usdt?amount=10\` returns \`amount\` in USDT base units. Send \`payload\` to your own USDT jetton wallet with \`tonAmount\` nanoTON for gas, not directly to \`destination\`.
-- TON: \`POST /v1/deposits/ton/memo?amount=1\` returns TON and a memo. \`POST /v1/deposits/ton?amount=1\` returns nanoTON and a payload. Both accept up to nine decimals in TON. Send to \`address\` and wait for the verified STON.fi swap. Do not resend while \`converting\`. The USDT credit is the actual swap receipt less estimated gas.
-- Dashboard history omits pending requests. \`amount\` is in the original \`currency\`; \`creditedAmount\` is the USDT credit, or null before settlement and for legacy TON credits.
+- USDT on TON: verify \`jettonMasterAddress\`. \`POST /v1/deposits/usdt/memo?amount=10\` returns an amount in USDT (truncated to six decimals). Send it to \`address\` with \`memo\` and a nonzero forward GRAM amount for notification.
+- \`POST /v1/deposits/usdt?amount=10\` returns \`amount\` in USDT base units. Send \`payload\` to your own USDT jetton wallet with \`tonAmount\` nanoGRAM for gas, not directly to \`destination\`.
+- GRAM: \`POST /v1/deposits/ton/memo?amount=1\` returns GRAM and a memo. \`POST /v1/deposits/ton?amount=1\` returns nanoGRAM and a payload. Both accept up to nine decimals in GRAM. Send to \`address\` and wait for the verified STON.fi swap. Do not resend while \`converting\`. The USDT credit is the actual swap receipt less estimated gas.
+- Dashboard history omits pending requests. \`amount\` is in the original \`currency\`; \`creditedAmount\` is the USDT credit, or null before settlement and for legacy GRAM credits.
 
 ## Limits
 

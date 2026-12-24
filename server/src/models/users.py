@@ -34,7 +34,7 @@ class User(TimestampedModel):
     signup_campaign: Mapped[str | None]
     signup_referrer: Mapped[str | None]
 
-    # Unconstrained NUMERIC retains legacy TON precision and sub-cent purchase fees.
+    # Unconstrained NUMERIC retains legacy GRAM precision and sub-cent purchase fees.
     balance: Mapped[Decimal] = mapped_column(
         Numeric(), default=Decimal(0), server_default="0"
     )

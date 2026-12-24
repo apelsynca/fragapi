@@ -28,7 +28,7 @@ class BalanceMigrationService:
 
     async def ensure_migrated(self, session: AsyncSession) -> None:
         """
-        User balances are TON valued until the migration ran,
+        User balances are GRAM valued until the migration ran,
         so nothing may spend or top them up as USDT before that.
         """
         if not await self.is_migrated(session):

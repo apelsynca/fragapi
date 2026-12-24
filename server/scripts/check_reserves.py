@@ -30,14 +30,14 @@ class Coverage:
             problems.append("Reconcile outstanding payments and conversions first")
         if self.unverified_credits:
             problems.append(
-                "Reconcile previously credited TON conversions without receipts"
+                "Reconcile previously credited GRAM conversions without receipts"
             )
         if usdt < self.available + restore:
             problems.append("Insufficient unencumbered USDT")
         if restore > self.owed:
             problems.append("Proposed restoration exceeds outstanding liability")
         if ton < Decimal(str(settings.WALLET_TON_GAS_RESERVE)):
-            problems.append("Insufficient TON gas reserve")
+            problems.append("Insufficient GRAM gas reserve")
         return problems
 
 
@@ -124,7 +124,7 @@ def main() -> int:
         help="Verified USDT after all external commitments",
     )
     parser.add_argument(
-        "--free-ton", type=amount, required=True, help="Verified TON available for gas"
+        "--free-ton", type=amount, required=True, help="Verified GRAM available for gas"
     )
     parser.add_argument(
         "--restore-usdt",

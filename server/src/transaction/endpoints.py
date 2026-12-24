@@ -21,7 +21,7 @@ router = APIRouter(
     summary="Transactions list",
     description=(
         "List purchases, newest first by default. `amount` is the debit from "
-        "`balance` in the transaction's `currency` (USDT for new purchases, TON "
+        "`balance` in the transaction's `currency` (USDT for new purchases, GRAM (`ton`) "
         "for some older purchases). `commissionFromOwed` is the service fee paid "
         "from `owedBalance` in USDT, not included in `amount`."
     ),

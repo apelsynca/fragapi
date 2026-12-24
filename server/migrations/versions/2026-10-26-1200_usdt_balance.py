@@ -19,7 +19,7 @@ depends_on = None
 def upgrade() -> None:
     currency = sa.Enum("ton", "usdt", name="currency", native_enum=False)
 
-    # Everything that happened before is in TON.
+    # Everything that happened before is in GRAM.
     op.add_column(
         "transactions",
         sa.Column("currency", currency, nullable=False, server_default="ton"),
@@ -35,7 +35,7 @@ def upgrade() -> None:
     op.add_column(
         "deposits", sa.Column("swap_message_hash", sa.String(), nullable=True)
     )
-    # Leave legacy TON credits null: credited_amount is denominated in USDT.
+    # Leave legacy GRAM credits null: credited_amount is denominated in USDT.
     # "converting" is longer than the previous longest status
     op.alter_column(
         "deposits",

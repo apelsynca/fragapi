@@ -125,7 +125,7 @@ async def _load_purchase(
         dest=Address(tc_msg.address), body=tc_msg.get_payload_cell()
     )
 
-    # The normalized message hash covers the body and destination, not TON gas.
+    # The normalized message hash covers the body and destination, not GRAM gas.
     if (
         transaction.currency != Currency.usdt
         or tc_msg.amount != transaction.ton_transaction.nano_amount
@@ -356,7 +356,7 @@ DAILY_LOG_TEXT = (
     "Users: <b>{new_users_count}</b> 🐣 [<i>{users_total_count}</i>]\n"
     "Deposits: [<i>Req{deposit_requests_count}</i>] "
     "<b>{deposits_count}</b> - <b>{deposits_amount:.2f} USDT</b> 📊\n"
-    "TON deposits: <b>{ton_deposits_amount:.2f} TON</b>"
+    "GRAM deposits: <b>{ton_deposits_amount:.2f} GRAM</b>"
 )
 
 

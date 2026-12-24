@@ -3,14 +3,14 @@ import { depositAmount, formatBalance, formatMoney } from './money'
 
 it('rounds dashboard balances to two decimal places', () => {
   expect(formatBalance(1, 'usdt')).toBe('1.00 USDT')
-  expect(formatBalance(0.0000001, 'ton')).toBe('0.00 TON')
+  expect(formatBalance(0.0000001, 'ton')).toBe('0.00 GRAM')
   expect(formatBalance(1.005, 'usdt')).toBe('1.01 USDT')
 })
 
-it('keeps micro-USDT, TON precision and sub-cent fees visible', () => {
+it('keeps micro-USDT, GRAM precision and sub-cent fees visible', () => {
   expect(formatMoney(1, 'usdt')).toBe('1.00 USDT')
   expect(formatMoney(0.000001, 'usdt')).toBe('0.000001 USDT')
-  expect(formatMoney(1.000000001, 'ton')).toBe('1.000000001 TON')
+  expect(formatMoney(1.000000001, 'ton')).toBe('1.000000001 GRAM')
   expect(formatMoney(0.1 + 0.2, 'usdt')).toBe('0.30 USDT')
 })
 

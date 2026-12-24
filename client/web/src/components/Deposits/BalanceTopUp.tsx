@@ -19,7 +19,7 @@ import { Field, FieldGroup } from '../ui/field'
 import { Input } from '../ui/input'
 import { Label } from '../ui/label'
 import { fetchDepositOptions, requestPayment } from '#/server-api/deposits'
-import { depositAmount } from '#/lib/money'
+import { currencyLabel, depositAmount } from '#/lib/money'
 import type { Currency } from '#/lib/money'
 import { m } from '#/paraglide/messages'
 
@@ -121,13 +121,13 @@ export default function BalanceTopUp() {
                   }
                 }}
               >
-                {token.toUpperCase()}
+                {currencyLabel[token]}
               </Button>
             ))}
           </div>
           <Field>
             <Label htmlFor="deposit-amount">
-              {m.amount()} ({currency.toUpperCase()})
+              {m.amount()} ({currencyLabel[currency]})
             </Label>
             <Input
               id="deposit-amount"
@@ -159,7 +159,7 @@ export default function BalanceTopUp() {
                     >
                       {m.deposit_limits({
                         min,
-                        currency: currency.toUpperCase(),
+                        currency: currencyLabel[currency],
                         decimals: usdt ? 6 : 9,
                       })}
                     </p>

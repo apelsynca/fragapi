@@ -1,5 +1,5 @@
 """
-TON -> jetton swap messages for STON.fi routers, mirroring `@ston-fi/sdk`
+GRAM -> jetton swap messages for STON.fi routers, mirroring `@ston-fi/sdk`
 (`RouterV1.getSwapTonToJettonTxParams`, `BaseRouterV2_1.getSwapTonToJettonTxParams`).
 """
 
@@ -21,7 +21,7 @@ V2_DEFAULT_REFERRAL_VALUE = 10  # BPS, what the SDK sends without a referral
 @dataclass
 class SwapMessage:
     destination: Address
-    amount: int  # nano TON leaving the wallet (offer + gas)
+    amount: int  # nanoGRAM leaving the wallet (offer + gas)
     body: Cell
 
     def to_builder(self) -> TONTransferBuilder:
@@ -37,7 +37,7 @@ def build_ton_to_jetton_swap(
     deadline: int,
     query_id: int = 0,
 ) -> SwapMessage:
-    """Swap `simulation.offer_units` TON, the result goes to `wallet_address`."""
+    """Swap `simulation.offer_units` nanoGRAM and send the result to `wallet_address`."""
     major_version = simulation.router.major_version
     if major_version == 1:
         return _build_v1(simulation, wallet_address, query_id=query_id)
@@ -62,7 +62,7 @@ def _build_v1(
         .store_bit(0)  # no referral
         .end_cell()
     )
-    # pTON v1 is a jetton wallet: a jetton transfer of `offer` "TON" to the router
+    # pTON v1 is a jetton wallet: it forwards the GRAM offer to the router
     body = (
         begin_cell()
         .store_uint(JETTON_TRANSFER_OP, 32)

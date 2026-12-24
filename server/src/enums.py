@@ -34,5 +34,11 @@ class BulkPurchaseStatus(StrEnum):
 
 
 class Currency(StrEnum):
+    """The API and database use `ton` for GRAM, the native coin of TON."""
+
     ton = "ton"
     usdt = "usdt"
+
+    @property
+    def label(self) -> str:
+        return "GRAM" if self is Currency.ton else self.value.upper()
