@@ -5,6 +5,7 @@ from decimal import Decimal
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from aiogram.exceptions import TelegramRetryAfter
 from pytest_mock import MockerFixture
 from ton_core import Address, to_nano
 
@@ -13,11 +14,13 @@ from src.enums import Currency
 from src.kit.jetton import from_usdt_units
 from src.kit.utils import utc_now
 from src.models import Deposit
-from src.models.deposits import DepositStatus
+from src.models.deposits import DepositStatus, GramDepositAlert
 from src.models.users import User
 from src.postgres import AsyncSession
 from src.stonfi.settlement import Receipt
+from src.telegram_log.gram_alerts import deliver_gram_alert, retry_gram_alerts
 from tests.fixtures.database import SaveFixture
+from tests.fixtures.random_objects import create_ton_transaction
 from tests.fixtures.worker import FakeWalletManager
 from tests.stonfi.test_swap import get_simulation
 
@@ -102,7 +105,7 @@ def receipt_mock(mocker):
 
 @pytest.fixture
 def admin_log_mock(mocker: MockerFixture) -> MagicMock:
-    return mocker.patch("src.deposit.tasks.enqueue_new_deposit_admin_log_task")
+    return mocker.patch("src.deposit.tasks.enqueue_task")
 
 
 async def convert(deposit: Deposit, session: AsyncSession, manager: FakeWalletManager):
@@ -141,7 +144,7 @@ async def test_convert_ton_credits_received_usdt_and_swaps_once(
     assert deposit.credited_amount == expected
     assert user.balance == Decimal(str(expected))
     assert deposit.swap_message_hash == "fake-outgoing-hash"
-    admin_log_mock.assert_called_once_with(deposit=deposit)
+    admin_log_mock.assert_called_once_with(deliver_gram_alert, deposit_id=deposit.id)
 
     manager.wallet.client.send_message.assert_awaited_once()
     builder = manager.wallet.build_external_message.call_args.args[0][0]
@@ -277,3 +280,65 @@ async def test_duplicate_worker_loses_claim_before_broadcast(
     assert receipt_mock.await_args.args[0] == "winner"
     manager.wallet.client.send_message.assert_not_awaited()
     admin_log_mock.assert_called_once()
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("balances_migrated", "simulate_mock")
+async def test_settled_gram_alert_survives_broker_and_telegram_failures(
+    session, save_fixture, user, mocker
+):
+    tx = await create_ton_transaction(save_fixture, amount=1, hash="af" * 32)
+    deposit = Deposit(
+        user=user,
+        amount=1,
+        hash="gram-alert",
+        status=DepositStatus.converting,
+        ton_transaction=tx,
+    )
+    await save_fixture(deposit)
+    manager = FakeWalletManager()
+    kicker = mocker.patch.object(deliver_gram_alert, "kicker")
+    publish = kicker.return_value.with_labels.return_value.kiq = AsyncMock(
+        side_effect=ConnectionError("broker offline")
+    )
+    with pytest.raises(ConnectionError, match="broker offline"):
+        await convert(deposit, session, manager)
+    await session.rollback()
+    await convert(deposit, session, manager)
+    manager.wallet.client.send_message.assert_awaited_once()
+    assert user.balance == Decimal("1.184438")
+    assert deposit.status == DepositStatus.completed
+    publish.assert_awaited_once_with(deposit_id=deposit.id)
+
+    # Recovery must use the balance at settlement, not a later balance.
+    user.balance = 7
+    await session.commit()
+    publish.reset_mock(side_effect=True)
+    await retry_gram_alerts(session)
+    publish.assert_awaited_once_with(deposit_id=deposit.id)
+    send = mocker.patch(
+        "src.telegram_log.gram_alerts.admin_telegram_notification_sender.send"
+    )
+    send.side_effect = TelegramRetryAfter(
+        method=MagicMock(), message="slow down", retry_after=120
+    )
+    before = utc_now()
+    await deliver_gram_alert(deposit.id, session)
+    alert = await session.get(GramDepositAlert, deposit.id)
+    assert alert.attempts == 1
+    assert alert.next_attempt_at >= before + timedelta(seconds=120)
+    await deliver_gram_alert(deposit.id, session)
+    send.assert_awaited_once()
+    assert "1.00 GRAM" in alert.text
+    assert "0.00 USDT</b> -> <b>1.18 USDT" in alert.text
+    assert f"https://tonscan.org/tx/{tx.hash}" in alert.text
+    assert "gram-alert" in alert.text
+
+    alert.next_attempt_at = utc_now() - timedelta(seconds=1)
+    await session.commit()
+    send.reset_mock(side_effect=True)
+    await deliver_gram_alert(deposit.id, session)
+    await deliver_gram_alert(deposit.id, session)
+    send.assert_awaited_once_with(text=alert.text, with_notification=True)
+    assert await session.get(GramDepositAlert, deposit.id) is None
+    assert user.balance == 7

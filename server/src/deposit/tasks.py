@@ -18,12 +18,13 @@ from src.exceptions import ResourceNotFound
 from src.kit.utils import utc_now
 from src.logging import Logger
 from src.models import Deposit
-from src.models.deposits import DepositStatus
+from src.models.deposits import DepositStatus, GramDepositAlert
 from src.postgres import AsyncSession
 from src.stonfi.client import stonfi_client
 from src.stonfi.settlement import get_swap_receipt, validate_quote
 from src.stonfi.swap import build_ton_to_jetton_swap
-from src.telegram_log.deposit import enqueue_new_deposit_admin_log_task
+from src.telegram_log.deposit import deposit_notification_text
+from src.telegram_log.gram_alerts import deliver_gram_alert
 from src.wallet.manager import WalletManager
 from src.wallet.send_gate import WalletSendGate
 from src.wallet.sender import send_wallet_message
@@ -115,8 +116,13 @@ async def deposit_convert_ton(
     deposit.user.balance += credit
     deposit.credited_amount = float(credit)
     deposit.status = DepositStatus.completed
+    # Snapshot the balance change in the same commit as the credit. If the
+    # worker dies before publishing, the scheduler still finds this alert.
+    session.add(
+        GramDepositAlert(deposit_id=deposit_id, text=deposit_notification_text(deposit))
+    )
     await session.commit()
-    enqueue_new_deposit_admin_log_task(deposit=deposit)
+    enqueue_task(deliver_gram_alert, deposit_id=deposit_id)
     log.info(
         "deposit.convert_ton.settled",
         deposit_id=deposit_id,

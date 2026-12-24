@@ -1,12 +1,14 @@
+from datetime import datetime
 from enum import StrEnum
 from typing import TYPE_CHECKING
 from uuid import UUID
 
-from sqlalchemy import BigInteger, Enum, ForeignKey
+from sqlalchemy import TIMESTAMP, BigInteger, Enum, ForeignKey, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from src.enums import Currency
-from src.kit.database.models import RecordModel
+from src.kit.database.models import Model, RecordModel
+from src.kit.utils import utc_now
 
 if TYPE_CHECKING:
     from .ton_transactions import TonTransaction
@@ -55,3 +57,18 @@ class Deposit(RecordModel):
     )
 
     # can add paid_at here
+
+
+class GramDepositAlert(Model):
+    """One pending notification per verified GRAM settlement."""
+
+    __tablename__ = "gram_deposit_alerts"
+
+    deposit_id: Mapped[UUID] = mapped_column(
+        ForeignKey("deposits.id"), primary_key=True
+    )
+    text: Mapped[str] = mapped_column(Text)
+    next_attempt_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), default=utc_now
+    )
+    attempts: Mapped[int] = mapped_column(default=0)

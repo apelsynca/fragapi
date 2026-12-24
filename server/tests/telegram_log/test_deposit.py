@@ -3,7 +3,6 @@ from unittest.mock import MagicMock
 import pytest
 from pytest_mock import MockerFixture
 
-from src.bot import custom_emoji
 from src.enums import Currency
 from src.models import Deposit, User
 from src.telegram_log.deposit import (
@@ -97,7 +96,7 @@ async def test_enqueue_new_deposit_with_ton_transaction_right_calls(
         admin_telegram_notification_send,
         text=NEW_DEPOSIT_NOTIFICATION_TEXT.format(
             balance_currency="USDT",
-            amount=f"300.00 {custom_emoji.GRAM.html}",
+            amount="300.00 GRAM",
             credited_amount=375,
             user_field=expected_user_field,
             ref_hash="DiffieHash",

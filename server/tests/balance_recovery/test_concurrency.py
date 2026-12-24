@@ -22,8 +22,9 @@ from src.models import (
     Transaction,
     User,
 )
-from src.models.deposits import Deposit, DepositStatus
+from src.models.deposits import Deposit, DepositStatus, GramDepositAlert
 from src.stonfi.settlement import Receipt
+from src.telegram_log.gram_alerts import deliver_gram_alert
 from src.transaction.models import FTMetadata
 from src.transaction.service import transaction
 from tests.fixtures.database import get_database_url
@@ -147,7 +148,7 @@ async def test_two_workers_can_only_broadcast_and_credit_once(sessions, mocker):
         )
         session.add(pending)
     mocker.patch("src.deposit.tasks.stonfi_client.simulate_ton_to_usdt", return_value=q)
-    notify = mocker.patch("src.deposit.tasks.enqueue_new_deposit_admin_log_task")
+    notify = mocker.patch("src.deposit.tasks.enqueue_task")
     claimed = asyncio.Barrier(2)
     settled = asyncio.Barrier(2)
     broadcast = []
@@ -177,7 +178,28 @@ async def test_two_workers_can_only_broadcast_and_credit_once(sessions, mocker):
         assert result.status == DepositStatus.completed
         assert broadcast == [result.swap_message_hash]
         assert result.user.balance == Decimal("1.184438")
-        notify.assert_called_once()
+        notify.assert_called_once_with(deliver_gram_alert, deposit_id=pending.id)
+
+    # A scheduler retry can race the initial dispatch. Only one may send.
+    started = asyncio.Event()
+    finish = asyncio.Event()
+
+    async def hold_send(**kwargs):
+        started.set()
+        await finish.wait()
+
+    send = mocker.patch(
+        "src.telegram_log.gram_alerts.admin_telegram_notification_sender.send",
+        side_effect=hold_send,
+    )
+    async with asyncio.timeout(5), sessions() as first, sessions() as second:
+        task = asyncio.create_task(deliver_gram_alert(pending.id, first))
+        await started.wait()
+        await deliver_gram_alert(pending.id, second)
+        finish.set()
+        await task
+        assert await second.get(GramDepositAlert, pending.id) is None
+    send.assert_awaited_once()
 
 
 @pytest.mark.asyncio

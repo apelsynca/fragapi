@@ -21,6 +21,14 @@ NEW_DEPOSIT_TON_TRANSACTION_TEXT = (
 
 
 def enqueue_new_deposit_admin_log_task(deposit: Deposit) -> None:
+    enqueue_task(
+        admin_telegram_notification_send,
+        text=deposit_notification_text(deposit),
+        with_notification=True,
+    )
+
+
+def deposit_notification_text(deposit: Deposit) -> str:
     credited_amount = deposit.credited_amount
     balance_currency = "USDT"
     if credited_amount is None and deposit.currency == Currency.ton:
@@ -34,23 +42,13 @@ def enqueue_new_deposit_admin_log_task(deposit: Deposit) -> None:
         else ""
     )
 
-    enqueue_task(
-        admin_telegram_notification_send,
-        text=NEW_DEPOSIT_NOTIFICATION_TEXT.format(
-            balance_currency=balance_currency,
-            amount=_format_amount(deposit),
-            credited_amount=credited_amount,
-            user_field=deposit.user.html_telegram_link,
-            ref_hash=deposit.hash,
-            ton_transaction_field=ton_transaction_field,
-            prev_balance=deposit.user.balance - Decimal(str(credited_amount)),
-            curr_balance=deposit.user.balance,
-        ),
-        with_notification=True,
+    return NEW_DEPOSIT_NOTIFICATION_TEXT.format(
+        balance_currency=balance_currency,
+        amount=f"{deposit.amount:.2f} {deposit.currency.label}",
+        credited_amount=credited_amount,
+        user_field=deposit.user.html_telegram_link,
+        ref_hash=deposit.hash,
+        ton_transaction_field=ton_transaction_field,
+        prev_balance=deposit.user.balance - Decimal(str(credited_amount)),
+        curr_balance=deposit.user.balance,
     )
-
-
-def _format_amount(deposit: Deposit) -> str:
-    if deposit.currency == Currency.ton:
-        return f"{deposit.amount:.2f} {custom_emoji.GRAM.html}"
-    return f"{deposit.amount:.2f} USDT"
