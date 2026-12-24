@@ -1,19 +1,15 @@
-"""Dokploy: upgrade the schema, optionally preview or confirm an offline recovery."""
+"""Dokploy: upgrade the schema, apply recovery once if a rate is set."""
 
 import asyncio
 import re
 from decimal import Decimal
 
 import psycopg2
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select
 
 from scripts.db import _upgrade
 from src.balance_migration.service import balance_migration
-from src.balance_recovery.service import (
-    LedgerApproval,
-    apply_recovery,
-    preview_recovery,
-)
+from src.balance_recovery.service import apply_database_recovery
 from src.config import settings
 from src.exceptions import FragError
 from src.kit.database.postgres import create_async_sessionmaker
@@ -21,9 +17,9 @@ from src.models import BalanceSnapshot
 from src.postgres import AsyncSession, create_async_engine
 
 
-def parse_inputs(
-    rate: str | None, confirmation: str | None
-) -> tuple[Decimal, Decimal | None, LedgerApproval | None]:
+def parse_rate(rate: str | None) -> Decimal | None:
+    if rate is None:
+        return None
     if (
         not rate
         or not re.fullmatch(r"[0-9]{1,18}(?:\.[0-9]{1,10})?", rate)
@@ -32,22 +28,10 @@ def parse_inputs(
         raise ValueError(
             "FRAG_RECOVERY_RATE must be positive USDT per GRAM (up to 10 decimals)"
         )
-    if confirmation is None:
-        return Decimal(rate), None, None
-    match = re.fullmatch(r"APPLY:([0-9]{1,38}\.[0-9]{6}):([a-f0-9]{64})", confirmation)
-    if not match:
-        raise ValueError(
-            "Invalid FRAG_RECOVERY_CONFIRM. Use the offline verifier or remove it for preview."
-        )
-    return Decimal(rate), Decimal(match[1]), LedgerApproval(match[2])
+    return Decimal(rate)
 
 
-async def recover(
-    session: AsyncSession,
-    rate: Decimal,
-    expected: Decimal | None,
-    approval: LedgerApproval | None,
-) -> str:
+async def recover(session: AsyncSession, rate: Decimal) -> str:
     previous = await balance_migration.get(session)
     if previous:
         if not previous.recovery or previous.rate != rate:
@@ -59,47 +43,28 @@ async def recover(
                 BalanceSnapshot.migration_id == previous.id
             )
         )
-        if original is None or (expected is not None and expected != original):
-            raise ValueError(
-                "Existing recovery does not match the approved total. No changes."
-            )
+        if original is None:
+            raise ValueError("Missing snapshots for existing recovery. No changes.")
         return f"RECOVERY ALREADY COMMITTED: {previous.users_count} users, original debt {original:f} USDT. No changes."
-    if approval is None or expected is None:
-        plan = await preview_recovery(session, rate)
-        status = "RECOVERY PREVIEW ONLY (unverified) — no balances changed"
-    else:
-        plan = await apply_recovery(
-            session, rate=rate, verified=approval, expected_owed=expected
-        )
-        status = "RECOVERY COMMITTED — verified ledger matched, spendable balances reset to zero"
+    plan = await apply_database_recovery(session, rate=rate)
     return (
-        f"{status}\nUsers: {plan.users}; positive balances: {plan.affected}\n"
+        f"RECOVERY COMMITTED — spendable balances reset to zero\nUsers: {plan.users}; positive balances: {plan.affected}\n"
         f"Original: {plan.total_ton:f} GRAM; rate: {plan.rate:f} USDT/GRAM\n"
         f"Outstanding: {plan.total_owed:.6f} USDT. No wallet swap."
     )
 
 
-async def run_recovery(
-    rate: Decimal, expected: Decimal | None, approval: LedgerApproval | None
-) -> str:
+async def run_recovery(rate: Decimal) -> str:
     engine = create_async_engine("script")
     try:
         async with create_async_sessionmaker(engine).begin() as session:
-            if approval is None:
-                await session.execute(
-                    text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
-                )
-            return await recover(session, rate, expected, approval)
+            return await recover(session, rate)
     finally:
         await engine.dispose()
 
 
 def main() -> None:
-    options = (
-        parse_inputs(settings.RECOVERY_RATE, settings.RECOVERY_CONFIRM)
-        if settings.recovery_maintenance
-        else None
-    )
+    rate = parse_rate(settings.RECOVERY_RATE)
     # Serialize application replicas across both Alembic and the committed cutover.
     # The separately connected session owns no table locks and closes on errors.
     connection = psycopg2.connect(
@@ -114,11 +79,11 @@ def main() -> None:
                 "SELECT pg_advisory_lock(hashtextextended('fragapi:pre_deploy', 0))"
             )
         _upgrade()
-        if options:
-            result = asyncio.run(run_recovery(*options))
+        if rate is not None:
+            result = asyncio.run(run_recovery(rate))
             print(result, flush=True)
             print(
-                "MAINTENANCE: API and workers paused until recovery settings are removed and services redeployed.",
+                "MAINTENANCE: API and workers paused until FRAG_RECOVERY_RATE is removed and services redeployed.",
                 flush=True,
             )
     finally:

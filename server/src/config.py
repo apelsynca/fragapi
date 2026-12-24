@@ -39,13 +39,12 @@ class Settings(BaseSettings):
     PANEL_URL: str = "http://127.0.0.1:3000"
     DOCS_URL: str = "https://docs.fragapi.com"
 
-    # Both deployment stages are maintenance-only; remove both to resume.
+    # Setting the rate runs recovery on deployment. Remove it to resume.
     RECOVERY_RATE: str | None = None
-    RECOVERY_CONFIRM: str | None = Field(default=None, repr=False)
 
     @property
     def recovery_maintenance(self) -> bool:
-        return self.RECOVERY_RATE is not None or self.RECOVERY_CONFIRM is not None
+        return self.RECOVERY_RATE is not None
 
     TON_ADDRESS: str = ""
     TONCENTER_API_KEY: str = Field(default="", repr=False)

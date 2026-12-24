@@ -15,8 +15,8 @@ operation is needed for `recovery`.
    and deposits; it does not switch on a maintenance mode or prove solvency.
 2. Take a restorable backup. Reconcile **each** user against trusted pre-incident
    records plus verified subsequent activity. Do not treat a fresh export of a
-   potentially compromised database as independent evidence. Prepare an access-
-   restricted CSV outside the repository with every user, including zero balances:
+   potentially compromised database as independent evidence. For the **CLI alternative only**, prepare
+   a restricted CSV outside the repository with every user, including zero balances:
 
    ```csv
    user_id,balance_ton
@@ -46,33 +46,28 @@ Do not run blue/green with old writers. Stop old app, workers and scheduler firs
 never remove the database or its volumes. Make sure the new app, worker and
 scheduler receive the **same runtime environment** (Compose uses `.env`).
 
-1. **Preview.** In Dokploy → Environment set only `FRAG_RECOVERY_RATE=1.25`
-   (example, not a recommended price; positive USDT per GRAM, up to 10 decimals).
-   Do not define `FRAG_RECOVERY_CONFIRM` yet, not even as an empty string. Save
-   and redeploy. Check the app logs for `RECOVERY PREVIEW ONLY`, user counts,
-   original GRAM total, rate and outstanding USDT. The schema may change;
-   balances do not move. No price lookup or on-chain swap is made.
-2. **Verify locally.** Open [recovery-confirm.html](recovery-confirm.html) from
-   your trusted checkout as a local file in a modern browser. Choose the
-   independently verified CSV described above (plain unquoted numbers, exact
-   header, every ID once) and enter the same rate. No upload or server script
-   is needed. It computes the total using integer arithmetic and a SHA-256 digest
-   of the rate and all accounts in numeric ID order. Compare **all** figures with
-   the logs. If a number differs, stop. A total alone is not proof of accuracy.
-3. **Apply.** Keep the rate and add the exact `FRAG_RECOVERY_CONFIRM=APPLY:…`
-   line from the verifier to Dokploy. Redeploy. Check for `RECOVERY COMMITTED`
-   and the expected totals. The database is locked and checked against the
-   verified ledger and total before conversion. A mismatch fails startup; keep
-   writers stopped, remove only the confirmation to preview again, and reconcile.
-   Repeated starts after success report `RECOVERY ALREADY COMMITTED` and do not
-   reapply the conversion. Do not apply a second migration to change the rate.
-4. **Resume deliberately.** During both steps, `/healthz` reports `maintenance`,
-   other HTTP endpoints (including webhooks) return 503, and Compose consumers
-   pause. Keep external traffic closed, reconcile missed events and check payment
-   readiness and reserve coverage. Once ready, **delete both variables** (don't
-   set them to blank) and redeploy all services. Verify normal health and the
-   dashboard before reopening traffic. Never put the CSV or wallet credentials
-   in a build argument, environment confirmation, repository or deployment log.
+**Upgrade warning:** A configured `FRAG_RECOVERY_RATE` now executes the conversion
+on startup. It is not a preview. If you have a rate left over from an earlier
+preview, remove it before deploying this revision unless you intend to convert.
+Dokploy uses the current database without comparing it to a CSV or an approved
+total. Verify the backup, balances and rate independently **before** deploying.
+
+1. **Apply once.** In Dokploy → Environment set `FRAG_RECOVERY_RATE=1.25`
+   (example only; use the approved positive USDT per GRAM, up to 10 decimals).
+   Redeploy all services. After the schema upgrade the app locks the ledger,
+   snapshots original balances, sets spendable balances to zero, converts each
+   balance to owed USDT, and reconciles the results in one transaction. No
+   price lookup or on-chain swap is made.
+2. **Check app logs.** Verify `RECOVERY COMMITTED`, user counts, original GRAM
+   total, rate and outstanding USDT. Repeated starts with the same rate report
+   `RECOVERY ALREADY COMMITTED` and do not reset later deposits or restorations.
+   A different rate or a previous funded conversion blocks startup. If the result
+   is unexpected, keep writers stopped and investigate; don't reset the marker.
+3. **Resume deliberately.** While the variable is present, `/healthz` reports
+   `maintenance`, other HTTP endpoints (including webhooks) return 503, and
+   Compose consumers pause. Reconcile missed events and check payment readiness
+   and reserves. **Delete `FRAG_RECOVERY_RATE`** (do not set it to blank) and
+   redeploy all services. Verify normal health before reopening traffic.
 
 ## CLI alternative: preview and apply
 
