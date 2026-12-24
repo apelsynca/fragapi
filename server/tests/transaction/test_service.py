@@ -1,5 +1,6 @@
 import random
 from datetime import timedelta
+from decimal import Decimal
 from unittest.mock import MagicMock
 
 import pytest
@@ -184,7 +185,9 @@ async def test_removes_money_from_user_with_fee(
     )
     assert transaction is not None
 
-    expect = amount + 100 - fee_calculator.total_cost(amount)
+    expect = Decimal(str(amount + 100)) - Decimal(
+        str(fee_calculator.total_cost(amount))
+    )
     assert user.balance == expect
 
     enqueue_task_mock.assert_called_once_with(
@@ -327,8 +330,8 @@ async def test_bulk_charge_debits_what_balance_covers(
     # Flushed: callers store and send them by id.
     assert first.id is not None
     assert third.id is not None
-    assert user.balance == pytest.approx(
-        20 - fee_calculator.total_cost(10) - fee_calculator.total_cost(5)
+    assert user.balance == 20 - Decimal(str(fee_calculator.total_cost(10))) - Decimal(
+        str(fee_calculator.total_cost(5))
     )
     # Sending is the caller's job, in one message for the whole batch.
     enqueue_task_mock.assert_not_called()

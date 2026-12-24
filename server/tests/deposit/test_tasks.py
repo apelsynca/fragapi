@@ -1,6 +1,7 @@
 import math
 from contextlib import asynccontextmanager
 from datetime import timedelta
+from decimal import Decimal
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -130,7 +131,7 @@ async def test_convert_ton_credits_guaranteed_usdt_and_swaps_once(
     expected = from_usdt_units(1234708 - math.ceil(45_000_000 * 1234708 / 10**9))
     assert deposit.status == DepositStatus.completed
     assert deposit.credited_amount == expected
-    assert user.balance == expected
+    assert user.balance == Decimal(str(expected))
     assert deposit.swap_message_hash == "fake-outgoing-hash"
     admin_log_mock.assert_called_once_with(deposit=deposit)
 

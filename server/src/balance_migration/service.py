@@ -1,9 +1,9 @@
+from decimal import Decimal
+
 import structlog
 from sqlalchemy import func, select, text, update
-from ton_core import to_amount
 
 from src.exceptions import FragError
-from src.kit.jetton import from_usdt_units
 from src.logging import Logger
 from src.models import BalanceMigration, User
 from src.postgres import AsyncSession
@@ -34,6 +34,13 @@ class BalanceMigrationService:
         if not await self.is_migrated(session):
             raise BalancesNotMigrated()
 
+    async def lock_cutover(self, session: AsyncSession) -> None:
+        """Both migration modes take the same locks in the same order."""
+        await session.execute(text("LOCK TABLE balance_migrations IN EXCLUSIVE MODE"))
+        if await self.is_migrated(session):
+            raise FragError("Balances are already migrated to USDT")
+        await session.execute(text("LOCK TABLE users IN SHARE ROW EXCLUSIVE MODE"))
+
     async def apply(
         self,
         session: AsyncSession,
@@ -45,14 +52,8 @@ class BalanceMigrationService:
         if ton_nano_swapped <= 0 or usdt_units_received <= 0:
             raise ValueError("Swapped and received amounts must be positive")
 
-        # Serializes concurrent runs; the row check below makes it one-off.
-        await session.execute(text("LOCK TABLE balance_migrations IN EXCLUSIVE MODE"))
-        if await self.is_migrated(session):
-            raise FragError("Balances are already migrated to USDT")
-
-        rate = from_usdt_units(usdt_units_received) / float(to_amount(ton_nano_swapped))
-
-        await session.execute(text("LOCK TABLE users IN SHARE ROW EXCLUSIVE MODE"))
+        await self.lock_cutover(session)
+        rate = Decimal(usdt_units_received) * 1000 / ton_nano_swapped
         users_count = await session.scalar(select(func.count(User.id))) or 0
         await session.execute(update(User).values(balance=User.balance * rate))
 

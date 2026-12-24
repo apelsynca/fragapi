@@ -1,8 +1,10 @@
 import base64
 from collections.abc import Sequence
+from decimal import Decimal
 from secrets import token_urlsafe
 
 import structlog
+from sqlalchemy import text
 from sqlalchemy.orm import selectinload
 from ton_core import Address, JettonTransferBody, to_amount, to_nano
 
@@ -184,6 +186,8 @@ class DepositService:
 
         deposit.ton_transaction = transaction
 
+        # Do not let a pre-cutover TON credit land after the USDT cutover.
+        await session.execute(text("LOCK TABLE balance_migrations IN SHARE MODE"))
         if not await balance_migration_service.is_migrated(session):
             # A deposit requested before the migration, balance is still in TON
             # and this TON gets swapped together with the wallet.
@@ -206,6 +210,7 @@ class DepositService:
         ref_hash: str,
         usdt_units: int,
     ) -> None:
+        await balance_migration_service.ensure_migrated(session)
         deposit = await self._get_completable(
             session=session, ref_hash=ref_hash, currency=Currency.usdt
         )
@@ -248,7 +253,7 @@ class DepositService:
         deposit.status = DepositStatus.completed
         if deposit.currency == Currency.usdt:
             deposit.credited_amount = amount
-        deposit.user.balance += amount
+        deposit.user.balance += Decimal(str(amount))
 
         log.info(
             "deposit.completed",

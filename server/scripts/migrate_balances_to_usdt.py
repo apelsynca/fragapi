@@ -1,6 +1,10 @@
 """
 One-off migration of the wallet and of user balances from TON to USDT.
 
+Recovery: use `recovery --rate ...` instead of `run` or `finalize`. This mode
+never swaps funds. It defaults to a read-only preview. See BALANCE_RECOVERY.md.
+
+Normal migration:
 1. Swaps the wallet's TON (minus `WALLET_TON_GAS_RESERVE`) to USDT via STON.fi.
 2. Waits for the USDT to arrive and measures how much STON.fi actually gave.
 3. Multiplies every user balance by that rate (USDT per 1 TON) and records it.
@@ -16,14 +20,19 @@ check the swap on chain and finish it with the printed `finalize` command.
 """
 
 import asyncio
+import csv
 import time
+from decimal import Decimal, InvalidOperation
+from pathlib import Path
 
 import typer
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from ton_core import Address, to_amount
 
 from src.balance_migration.service import balance_migration
+from src.balance_recovery.service import RecoveryPlan, apply_recovery, preview_recovery
 from src.config import settings
+from src.exceptions import FragError
 from src.kit.database.postgres import create_async_sessionmaker
 from src.kit.jetton import from_usdt_units
 from src.models import User
@@ -41,6 +50,93 @@ cli = typer.Typer()
 SWAP_DEADLINE = 15 * 60  # seconds
 ARRIVAL_TIMEOUT = 5 * 60  # seconds
 ARRIVAL_POLL_INTERVAL = 5  # seconds
+
+
+def _read_verified(path: Path) -> dict[int, Decimal]:
+    balances: dict[int, Decimal] = {}
+    with path.open(encoding="utf-8-sig", newline="") as source:
+        reader = csv.reader(source, strict=True)
+        if next(reader, None) != ["user_id", "balance_ton"]:
+            raise ValueError("Expected CSV header: user_id,balance_ton")
+        for row in reader:
+            try:
+                raw_id, raw_ton = row
+                user_id, ton = int(raw_id), Decimal(raw_ton)
+                if user_id in balances or not ton.is_finite() or ton < 0:
+                    raise ValueError
+            except (ValueError, InvalidOperation):
+                raise ValueError(
+                    f"Invalid or duplicate verified row {reader.line_num}"
+                ) from None
+            balances[user_id] = ton
+    return balances
+
+
+@cli.command()
+def recovery(
+    rate: str = typer.Option(..., help="Approved USDT per TON, up to 10 decimals"),
+    verified_balances: Path | None = typer.Option(
+        None, help="Reconciled user_id,balance_ton CSV"
+    ),
+    apply: bool = typer.Option(
+        False, "--apply", help="Commit recovery instead of previewing"
+    ),
+    expected_owed: str | None = typer.Option(
+        None, help="Exact USDT total confirmed from preview"
+    ),
+) -> None:
+    """Move TON into owed USDT, with no wallet action. Default: read-only preview."""
+    if apply and (verified_balances is None or expected_owed is None):
+        raise typer.BadParameter(
+            "--apply requires --verified-balances and --expected-owed"
+        )
+    if not apply and expected_owed is not None:
+        raise typer.BadParameter("--expected-owed is only used with --apply")
+    try:
+        verified = _read_verified(verified_balances) if verified_balances else None
+        plan = asyncio.run(
+            _recovery(
+                Decimal(rate),
+                verified,
+                Decimal(expected_owed) if expected_owed is not None else None,
+            )
+        )
+    except (ValueError, InvalidOperation, FragError, OSError, csv.Error) as exc:
+        typer.echo(f"Recovery refused: {exc}", err=True)
+        raise typer.Exit(1) from None
+    typer.echo("RECOVERY COMMITTED" if apply else "DRY RUN — no changes")
+    typer.echo(
+        "Verified CSV matched"
+        if verified is not None
+        else "UNVERIFIED — no CSV supplied"
+    )
+    typer.echo(f"Users: {plan.users}; positive balances: {plan.affected}")
+    typer.echo(f"Original total: {plan.total_ton:f} TON")
+    typer.echo(f"Rate: {plan.rate:f} USDT per TON")
+    typer.echo(f"Outstanding: {plan.total_owed:.6f} USDT (rounded up per user)")
+    typer.echo("Spendable immediately after cutover: 0 USDT. No on-chain swap.")
+
+
+async def _recovery(
+    rate: Decimal, verified: dict[int, Decimal] | None, expected_owed: Decimal | None
+) -> RecoveryPlan:
+    engine = create_async_engine("script")
+    try:
+        async with create_async_sessionmaker(engine)() as session:
+            if expected_owed is None:
+                await session.execute(
+                    text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+                )
+                return await preview_recovery(session, rate, verified)
+            if not verified:
+                raise ValueError("Verified balances are required")
+            plan = await apply_recovery(
+                session, rate=rate, verified=verified, expected_owed=expected_owed
+            )
+            await session.commit()
+            return plan
+    finally:
+        await engine.dispose()
 
 
 @cli.command()

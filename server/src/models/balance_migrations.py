@@ -1,4 +1,6 @@
-from sqlalchemy import BigInteger
+from decimal import Decimal
+
+from sqlalchemy import BigInteger, Numeric
 from sqlalchemy.orm import Mapped, mapped_column
 
 from src.kit.database.models import RecordModel
@@ -11,6 +13,7 @@ class BalanceMigration(RecordModel):
 
     ton_nano_swapped: Mapped[int] = mapped_column(BigInteger)
     usdt_units_received: Mapped[int] = mapped_column(BigInteger)
-    rate: Mapped[float]  # USDT per 1 TON, what STON.fi actually gave
+    rate: Mapped[Decimal] = mapped_column(Numeric())  # USDT per TON
+    recovery: Mapped[bool] = mapped_column(default=False, server_default="false")
     swap_message_hash: Mapped[str | None]
     users_count: Mapped[int]

@@ -1,8 +1,9 @@
 import html
+from decimal import Decimal
 from typing import TYPE_CHECKING
 
-from sqlalchemy import BigInteger
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy import BigInteger, CheckConstraint, Numeric
+from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
 
 from src.enums import UserRole
 from src.kit.database.models import TimestampedModel
@@ -14,6 +15,12 @@ if TYPE_CHECKING:
 
 class User(TimestampedModel):
     __tablename__ = "users"
+    __table_args__ = (
+        CheckConstraint(
+            "owed_balance >= 0 AND owed_balance < 'Infinity'",
+            name="ck_users_owed_balance",
+        ),
+    )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
 
@@ -27,7 +34,13 @@ class User(TimestampedModel):
     signup_campaign: Mapped[str | None]
     signup_referrer: Mapped[str | None]
 
-    balance: Mapped[float] = mapped_column(default=0)  # USDT
+    # Unconstrained NUMERIC retains legacy TON precision and sub-cent purchase fees.
+    balance: Mapped[Decimal] = mapped_column(
+        Numeric(), default=Decimal(0), server_default="0"
+    )
+    owed_balance: Mapped[Decimal] = mapped_column(
+        Numeric(24, 6), default=Decimal(0), server_default="0"
+    )
     role: Mapped[UserRole] = mapped_column(default=UserRole.USER)
 
     transactions: Mapped[list["Transaction"]] = relationship(back_populates="user")
@@ -35,6 +48,10 @@ class User(TimestampedModel):
     telegram_logs_sources: Mapped[list["TelegramLogsSource"]] = relationship(
         back_populates="user"
     )
+
+    @validates("balance")
+    def _decimal_balance(self, key: str, value: Decimal | float) -> Decimal:
+        return Decimal(str(value))
 
     @property
     def full_name(self) -> str:

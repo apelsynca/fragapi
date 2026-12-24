@@ -2,6 +2,7 @@ from src.kit.database.models import Model
 
 from .api_tokens import ApiToken
 from .balance_migrations import BalanceMigration
+from .balance_recovery import BalanceRestoration, BalanceSnapshot
 from .deposits import Deposit
 from .stars_bulk_purchases import StarsBulkPurchase
 from .telegram_logs_sources import TelegramLogsSource
@@ -13,6 +14,8 @@ from .users import User
 __all__ = [
     "ApiToken",
     "BalanceMigration",
+    "BalanceRestoration",
+    "BalanceSnapshot",
     "Deposit",
     "Model",
     "StarsBulkPurchase",

@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from src.bot import custom_emoji
 from src.enums import Currency
 from src.models import Deposit
@@ -41,7 +43,7 @@ def enqueue_new_deposit_admin_log_task(deposit: Deposit) -> None:
             user_field=deposit.user.html_telegram_link,
             ref_hash=deposit.hash,
             ton_transaction_field=ton_transaction_field,
-            prev_balance=deposit.user.balance - credited_amount,
+            prev_balance=deposit.user.balance - Decimal(str(credited_amount)),
             curr_balance=deposit.user.balance,
         ),
         with_notification=True,

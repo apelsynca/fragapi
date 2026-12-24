@@ -1,6 +1,7 @@
 import math
 import uuid
 from datetime import timedelta
+from decimal import Decimal
 from typing import Annotated
 
 import structlog
@@ -114,7 +115,7 @@ async def _credit_converted_ton(
     credited_amount = from_usdt_units(max(0, simulation.min_ask_units - gas_units))
 
     await session.refresh(deposit.user, with_for_update=True)
-    deposit.user.balance += credited_amount
+    deposit.user.balance += Decimal(str(credited_amount))
     deposit.credited_amount = credited_amount
     deposit.status = DepositStatus.completed
 

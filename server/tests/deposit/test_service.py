@@ -1,4 +1,5 @@
 import random
+from decimal import Decimal
 
 import pytest
 from pytest_mock import MockerFixture
@@ -100,8 +101,8 @@ async def test_complete_ton_before_migration_credits_ton_and_cannot_call_twice(
         session=session, transaction=transaction, ref_hash=hash
     )
 
-    assert user.balance == deposit.amount
-    assert user.balance == float(to_amount(transaction.nano_amount))
+    assert user.balance == Decimal(str(deposit.amount))
+    assert user.balance == to_amount(transaction.nano_amount)
     assert deposit.status == DepositStatus.completed
     assert deposit.credited_amount is None  # credited in TON, not USDT
     enqueue_new_deposit_admin_log_task_mock.assert_called_once_with(deposit=deposit)

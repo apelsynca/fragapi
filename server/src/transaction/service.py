@@ -1,5 +1,6 @@
 from collections.abc import Sequence
 from datetime import timedelta
+from decimal import Decimal
 
 import structlog
 from sqlalchemy import case, func, select
@@ -101,10 +102,11 @@ class TransactionService:
         await session.refresh(user, with_for_update=True)
 
         # NOTE: in this case, ton transaction is unsaved here, which is good.
-        if user.balance <= transaction.amount:
+        debit = Decimal(str(transaction.amount))
+        if user.balance <= debit:
             raise InsufficientFunds(required_amount=transaction.amount)
 
-        user.balance -= transaction.amount
+        user.balance -= debit
 
         log.info(
             "fragment_transaction.send_from_tc",
@@ -140,7 +142,8 @@ class TransactionService:
         results: list[Transaction | InsufficientFunds] = []
         for tc_transaction, metadata in purchases:
             amount = self._amount_with_fee(tc_transaction)
-            if user.balance <= amount:
+            debit = Decimal(str(amount))
+            if user.balance <= debit:
                 results.append(InsufficientFunds(required_amount=amount))
                 continue
 
@@ -151,7 +154,7 @@ class TransactionService:
                 reason=reason,
                 metadata=metadata,
             )
-            user.balance -= transaction.amount
+            user.balance -= debit
             results.append(transaction)
 
         # Assigns the ids, callers store and send by them.
@@ -260,7 +263,10 @@ class TransactionService:
             return Transaction.amount
 
         return case(
-            (Transaction.currency == Currency.ton, Transaction.amount * migration.rate),
+            (
+                Transaction.currency == Currency.ton,
+                Transaction.amount * float(migration.rate),
+            ),
             else_=Transaction.amount,
         )
 
