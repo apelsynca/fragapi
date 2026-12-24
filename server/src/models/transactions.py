@@ -1,8 +1,9 @@
 from datetime import datetime
+from decimal import Decimal
 from typing import TYPE_CHECKING
 from uuid import UUID
 
-from sqlalchemy import DateTime, Enum, ForeignKey
+from sqlalchemy import CheckConstraint, DateTime, Enum, ForeignKey, Numeric
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from src.enums import Currency, TransactionReason
@@ -24,7 +25,16 @@ class Transaction(RecordModel):
     currency: Mapped[Currency] = mapped_column(
         Enum(Currency, native_enum=False), default=Currency.usdt
     )
-    amount: Mapped[float]  # amount in `currency` with fee
+    amount: Mapped[float]  # Debited from the available balance in `currency`.
+    commission_from_owed: Mapped[Decimal] = mapped_column(
+        Numeric(24, 6),
+        CheckConstraint(
+            "commission_from_owed >= 0 AND commission_from_owed < 'Infinity'",
+            name="ck_transaction_commission_from_owed",
+        ),
+        default=Decimal(0),
+        server_default="0",
+    )
     recipient: Mapped[str]  # later can be nullable
     recipient_username: Mapped[str]  # later can be nullable
 

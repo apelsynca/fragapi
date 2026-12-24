@@ -63,7 +63,7 @@ def enqueue_transaction_admin_log_task(transaction: Transaction):
         value_str = f"{transaction.stars_amount} stars"
 
     fee_amount = transaction.amount - fee_calculator.approx_before_fees(
-        transaction.amount
+        transaction.amount + float(transaction.commission_from_owed)
     )
 
     head_title_url = (
@@ -169,7 +169,8 @@ def enqueue_bulk_transaction_admin_log_tasks(transactions: list[Transaction]) ->
     head_emoji = _get_head_emoji(first.reason)
     amount = sum(t.amount for t in transactions)
     fee_amount = amount - sum(
-        fee_calculator.approx_before_fees(t.amount) for t in transactions
+        fee_calculator.approx_before_fees(t.amount + float(t.commission_from_owed))
+        for t in transactions
     )
     stars_total = sum(t.stars_amount or 0 for t in transactions)
     chunks = _recipient_chunks(

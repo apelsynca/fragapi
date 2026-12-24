@@ -41,6 +41,9 @@ async def review_account(session: AsyncSession, user_id: int, page: int) -> dict
     restored = select(func.coalesce(func.sum(BalanceRestoration.amount), 0)).where(
         BalanceRestoration.user_id == user_id
     )
+    commissions = select(
+        func.coalesce(func.sum(Transaction.commission_from_owed), 0)
+    ).where(Transaction.user_id == user_id)
     # Read debt and receipts in a single statement, even during concurrent restorations.
     summary = (
         await session.execute(
@@ -50,6 +53,7 @@ async def review_account(session: AsyncSession, user_id: int, page: int) -> dict
                 BalanceSnapshot.initial_owed,
                 User.owed_balance,
                 restored.scalar_subquery().label("restored"),
+                commissions.scalar_subquery().label("commissions"),
                 credits.scalar_subquery().label("deposits"),
                 debits.scalar_subquery().label("purchases"),
             )

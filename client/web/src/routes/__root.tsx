@@ -42,6 +42,8 @@ export const Route = createRootRouteWithContext<{
       }),
     ],
     links: [
+      { rel: 'icon', href: '/favicon.ico', type: 'image/x-icon' },
+      { rel: 'manifest', href: '/manifest.json' },
       {
         rel: 'stylesheet',
         href: globalsCss,

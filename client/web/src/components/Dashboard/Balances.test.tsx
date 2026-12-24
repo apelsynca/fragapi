@@ -73,16 +73,16 @@ function dashboard(owedBalance = 0, balanceCurrency = 'usdt') {
 }
 
 it('keeps owed funds out of the available balance and hides them after restoration', async () => {
-  const client = dashboard(0.000001)
+  const client = dashboard(0.016001)
   expect(screen.getByText('3.00 USDT')).toBeTruthy()
-  expect(screen.getByText('0.000001 USDT')).toBeTruthy()
+  expect(screen.getByText('0.02 USDT')).toBeTruthy()
   expect(screen.getByText('10.00 USDT')).toBeTruthy()
   client.setQueryData(['me'], {
-    balance: 3.000001,
+    balance: 3.016001,
     balanceCurrency: 'usdt',
     owedBalance: 0,
   })
-  await screen.findByText('3.000001 USDT')
+  await screen.findByText('3.02 USDT')
   expect(screen.queryByText(m.stats_owed())).toBeNull()
 })
 

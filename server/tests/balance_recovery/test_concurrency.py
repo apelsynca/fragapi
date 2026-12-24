@@ -54,6 +54,7 @@ async def sessions(worker_id):
 async def test_deposit_restoration_purchase_race(
     sessions, mocker, valid_tc_transaction
 ):
+    mocker.patch.object(settings, "API_PRICE_MARKUP", 0.01)
     mocker.patch("src.deposit.service.enqueue_new_deposit_admin_log_task")
     mocker.patch("src.transaction.service.enqueue_task")
     async with sessions.begin() as session:
@@ -116,9 +117,11 @@ async def test_deposit_restoration_purchase_race(
             group.create_task(run(operation))
     async with sessions() as session:
         user = await session.get(User, 100)
-        amount = (await session.scalars(select(Transaction.amount))).one()
-        assert user.balance == Decimal("15.75") - Decimal(str(amount))
-        assert user.owed_balance == 88
+        purchase = (await session.scalars(select(Transaction))).one()
+        assert purchase.amount == 5.28
+        assert purchase.commission_from_owed == Decimal("0.0528")
+        assert user.balance == Decimal("15.75") - Decimal("5.28")
+        assert user.owed_balance == Decimal(88) - purchase.commission_from_owed
         assert len((await session.scalars(select(BalanceRestoration))).all()) == 2
 
 

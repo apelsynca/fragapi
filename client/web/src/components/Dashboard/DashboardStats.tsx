@@ -2,7 +2,7 @@ import { useSuspenseQuery } from '@tanstack/react-query'
 import { Clock3Icon } from 'lucide-react'
 import DashboardStatsCard from './DashboardStatsCard'
 import BalanceTopUp from '#/components/Deposits/BalanceTopUp'
-import { formatMoney } from '#/lib/money'
+import { formatBalance } from '#/lib/money'
 import { transactionsStatsOptions, userMeOptions } from '#/lib/queries'
 import { m } from '#/paraglide/messages'
 
@@ -34,7 +34,7 @@ export default function DashboardStats() {
               {m.stats_owed()}
             </span>
             <strong className="tabular-nums">
-              {formatMoney(user.owedBalance, 'usdt')}
+              {formatBalance(user.owedBalance, 'usdt')}
             </strong>
           </div>
           <p className="mt-1 text-sm text-muted-foreground">

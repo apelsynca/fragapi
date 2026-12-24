@@ -11,7 +11,7 @@ from src.balance_migration.service import (
 )
 from src.enums import Currency, TransactionReason
 from src.exceptions import InsufficientFunds
-from src.fee import fee_calculator
+from src.fee import PurchaseDebit, fee_calculator
 from src.kit.jetton import USDT_DECIMALS
 from src.kit.pagination import PaginationParams
 from src.kit.sorting import Sorting
@@ -89,22 +89,11 @@ class TransactionService:
         reason: TransactionReason,
         metadata: FTMetadata,
     ) -> Transaction:
-        await balance_migration_service.ensure_migrated(session)
-
-        debit = self._amount_with_fee(tc_transaction)
-        await session.refresh(user, with_for_update=True)
-        if user.balance < debit:
-            raise InsufficientFunds(required_amount=float(debit))
-
-        transaction = await self._create_from_tc(
-            session=session,
-            tc_transaction=tc_transaction,
-            user=user,
-            reason=reason,
-            metadata=metadata,
-            debit=debit,
+        [transaction] = await self._charge_purchases(
+            session, user, reason, [(tc_transaction, metadata)]
         )
-        user.balance -= debit
+        if isinstance(transaction, InsufficientFunds):
+            raise transaction
 
         log.info(
             "fragment_transaction.send_from_tc",
@@ -130,16 +119,33 @@ class TransactionService:
         Debit and create, in order, every purchase the balance covers. Results are
         aligned with `purchases`. Sending is up to the caller, all in one message.
         """
+        results = await self._charge_purchases(session, user, reason, purchases)
+        log.info(
+            "fragment_transaction.charge_bulk_from_tc",
+            fragment_transaction_ids=[
+                r.id for r in results if isinstance(r, Transaction)
+            ],
+        )
+        return results
+
+    async def _charge_purchases(
+        self,
+        session: AsyncSession,
+        user: User,
+        reason: TransactionReason,
+        purchases: Sequence[tuple[TonConnectTransaction, FTMetadata]],
+    ) -> list[Transaction | InsufficientFunds]:
         await balance_migration_service.ensure_migrated(session)
 
-        debits = [self._amount_with_fee(tc) for tc, _ in purchases]
+        amounts = [self._transfer_amount(tc) for tc, _ in purchases]
 
         await session.refresh(user, with_for_update=True)
 
         results: list[Transaction | InsufficientFunds] = []
-        for (tc_transaction, metadata), debit in zip(purchases, debits, strict=True):
-            if user.balance < debit:
-                results.append(InsufficientFunds(required_amount=float(debit)))
+        for (tc_transaction, metadata), amount in zip(purchases, amounts, strict=True):
+            debit = fee_calculator.split_debit(amount, user.owed_balance)
+            if user.balance < debit.balance:
+                results.append(InsufficientFunds(required_amount=float(debit.balance)))
                 continue
 
             transaction = await self._create_from_tc(
@@ -150,17 +156,12 @@ class TransactionService:
                 metadata=metadata,
                 debit=debit,
             )
-            user.balance -= debit
+            user.balance -= debit.balance
+            user.owed_balance -= debit.owed
             results.append(transaction)
 
-        # Assigns the ids, callers store and send by them.
+        # Both callers need assigned transaction IDs before enqueueing or storing them.
         await session.flush()
-        log.info(
-            "fragment_transaction.charge_bulk_from_tc",
-            fragment_transaction_ids=[
-                r.id for r in results if isinstance(r, Transaction)
-            ],
-        )
         return results
 
     async def _create_from_tc(
@@ -171,10 +172,12 @@ class TransactionService:
         reason: TransactionReason,
         metadata: FTMetadata,
         *,
-        debit: Decimal | None = None,
+        debit: PurchaseDebit | None = None,
     ) -> Transaction:
         if debit is None:
-            debit = self._amount_with_fee(tc_transaction)
+            debit = fee_calculator.split_debit(
+                self._transfer_amount(tc_transaction), Decimal(0)
+            )
         ton_transaction = await ton_transaction_service.create_as_tc(
             session=session, tc_transaction=tc_transaction
         )
@@ -185,7 +188,8 @@ class TransactionService:
             Transaction(
                 user=user,
                 currency=Currency.usdt,
-                amount=float(debit),
+                amount=float(debit.balance),
+                commission_from_owed=debit.owed,
                 recipient=metadata.recipient,
                 recipient_username=metadata.recipient_username,
                 ton_transaction=ton_transaction,
@@ -195,10 +199,10 @@ class TransactionService:
             )
         )
 
-    def _amount_with_fee(self, tc_transaction: TonConnectTransaction) -> Decimal:
+    def _transfer_amount(self, tc_transaction: TonConnectTransaction) -> Decimal:
         validate_tc_transaction(tc_transaction)
         transfer = get_jetton_transfer(tc_transaction.messages[0])
-        return fee_calculator.debit(Decimal(transfer.amount).scaleb(-USDT_DECIMALS))
+        return Decimal(transfer.amount).scaleb(-USDT_DECIMALS)
 
     async def get_chart_data(
         self, session: AsyncSession, user: User

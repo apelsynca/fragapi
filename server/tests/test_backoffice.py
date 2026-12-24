@@ -814,3 +814,21 @@ async def test_review_separates_accounts_and_usdt(
     assert "<td>2.00</td>" in page.text
     assert "Next" not in page.text
     assert (await recovery_office.get(RECOVERY + "/103/review")).status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_review_reconciles_service_fees(recovery_office, session, save_fixture):
+    user = await session.get(User, 101)
+    purchase = await create_transaction(
+        save_fixture, user, await create_ton_transaction(save_fixture), amount=1
+    )
+    purchase.commission_from_owed = Decimal("0.01")
+    user.owed_balance -= purchase.commission_from_owed
+    await session.flush()
+    page = await recovery_office.get(ALICE + "/review")
+    assert "Applied to service fees: 0.01 USDT" in page.text
+    assert "does not reconcile" not in page.text
+    user.owed_balance -= Decimal("0.01")
+    await session.flush()
+    page = await recovery_office.get(ALICE + "/review")
+    assert "does not reconcile" in page.text

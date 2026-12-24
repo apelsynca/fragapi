@@ -5,6 +5,7 @@ type FragmentTransactionReason = 'stars' | 'premium'
 
 export interface FragmentTransaction {
   amount: number
+  commissionFromOwed: number
   currency: Currency
   reason: FragmentTransactionReason
   recipient: string

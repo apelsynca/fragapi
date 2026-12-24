@@ -106,6 +106,19 @@ No downgrade is supported after recovery. Keep the backup and reconcile any
 later transactions before planning an emergency restore. The triggers prevent
 ordinary edits, not changes by a privileged database administrator.
 
+## Commission payments from owed USDT
+
+Each purchase automatically uses outstanding USDT for the percentage service fee
+before charging any remainder to the available balance. The purchase price and
+network fee always require available funds. When the outstanding balance covers
+the entire fee, round the deduction down to whole micro-USDT and waive any
+smaller fraction. Unaffordable items do not change either balance.
+
+The recovery overview includes fee payments in its progress. The account review
+reconciles `initial_owed` against the current `owed_balance`, restoration receipts
+and `transactions.commission_from_owed`. The transaction `amount` excludes this
+owed portion. Fee payments do not create deposits or restoration receipts.
+
 ## Restore an account from backoffice
 
 The existing [backoffice admin](BACKOFFICE_PLAN.md#enable-the-backoffice) can now

@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 import pytest
 from httpx import AsyncClient
 
@@ -50,9 +52,12 @@ async def test_transaction_currency(
     save_fixture: SaveFixture, client: AsyncClient, user: User, currency: Currency
 ) -> None:
     ton_transaction = await create_ton_transaction(save_fixture, hash="mySuperHashik")
-    await create_transaction(
+    purchase = await create_transaction(
         save_fixture, user=user, ton_transaction=ton_transaction, currency=currency
     )
+    if currency == Currency.usdt:
+        purchase.commission_from_owed = Decimal("0.000001")
+        await save_fixture(purchase)
 
     response = await client.get("/v1/transactions")
     assert response.status_code == 200
@@ -60,4 +65,8 @@ async def test_transaction_currency(
     json = response.json()
 
     assert json["items"][0]["currency"] == currency.value
+    assert json["items"][0]["amount"] == purchase.amount
+    assert json["items"][0]["commissionFromOwed"] == (
+        0.000001 if currency == Currency.usdt else 0
+    )
     assert json["items"][0]["tonTransaction"]["hash"] == "mySuperHashik"

@@ -1,5 +1,11 @@
 import { expect, it } from 'vitest'
-import { depositAmount, formatMoney } from './money'
+import { depositAmount, formatBalance, formatMoney } from './money'
+
+it('rounds dashboard balances to two decimal places', () => {
+  expect(formatBalance(1, 'usdt')).toBe('1.00 USDT')
+  expect(formatBalance(0.0000001, 'ton')).toBe('0.00 TON')
+  expect(formatBalance(1.005, 'usdt')).toBe('1.01 USDT')
+})
 
 it('keeps micro-USDT, TON precision and sub-cent fees visible', () => {
   expect(formatMoney(1, 'usdt')).toBe('1.00 USDT')

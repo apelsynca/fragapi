@@ -14,6 +14,7 @@ class TransactionStats(Schema):
 class BaseTransaction(TimestampedSchema):
     currency: Currency
     amount: float
+    commission_from_owed: float
     reason: str
     recipient: str
     recipient_username: str

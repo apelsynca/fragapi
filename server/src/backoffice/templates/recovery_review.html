@@ -8,9 +8,9 @@
   <section class="panel recovery-note">
     <h2>Opening balance</h2>
     <p>{{ summary.original_ton|usdt }} GRAM × {{ summary.rate|usdt }} USDT/GRAM → <strong>{{ summary.initial_owed|usdt }} USDT</strong> (rounded up to six decimals)</p>
-    <p>Restoration receipts: {{ summary.restored|usdt }} USDT · Currently owed: {{ summary.owed_balance|usdt }} USDT</p>
-    {% if summary.initial_owed - summary.restored != summary.owed_balance %}
-      <p class="warning">Current debt does not reconcile with restoration receipts. Pause restorations.</p>
+    <p>Restoration receipts: {{ summary.restored|usdt }} USDT · Applied to service fees: {{ summary.commissions|usdt }} USDT · Currently owed: {{ summary.owed_balance|usdt }} USDT</p>
+    {% if summary.initial_owed - summary.restored - summary.commissions != summary.owed_balance %}
+      <p class="warning">Current debt does not reconcile with restoration receipts and service fees. Pause restorations.</p>
     {% endif %}
     <dl class="transfer">
       <div><dt>Recorded deposits (GRAM)</dt><dd>{{ summary.deposits|usdt }}</dd></div>

@@ -101,7 +101,7 @@
   "stats_legacy_balance": "Balance before migration",
   "stats_migrating": "Top-ups are paused until the switch to USDT.",
   "stats_owed": "Awaiting restoration",
-  "stats_owed_description": "This amount is separate from your available balance. You can spend it as it is gradually restored.",
+  "stats_owed_description": "This amount automatically covers service fees until it runs out. Purchases, network fees and any remaining service fees come from your available balance.",
   "stats_spend": "Spend total",
   "stats_stars_spend": "Spend on Stars",
   "stats_premium_spend": "Spend on Premium",

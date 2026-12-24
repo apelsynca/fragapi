@@ -6,7 +6,7 @@ import {
   CardHeader,
   CardTitle,
 } from '#/components/ui/card'
-import { formatMoney } from '#/lib/money'
+import { formatBalance } from '#/lib/money'
 import type { Currency } from '#/lib/money'
 
 interface DashboardStatsCardProps {
@@ -27,7 +27,7 @@ export default function DashboardStatsCard({
       <CardHeader>
         <CardDescription>{name}</CardDescription>
         <CardTitle className="text-xl font-semibold tabular-nums [overflow-wrap:anywhere] @[240px]/card-header:text-2xl">
-          {formatMoney(amount, currency)}
+          {formatBalance(amount, currency)}
         </CardTitle>
       </CardHeader>
       <CardContent className="mt-auto text-sm text-muted-foreground">

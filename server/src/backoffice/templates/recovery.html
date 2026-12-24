@@ -16,6 +16,7 @@
       <div><dt>Restored</dt><dd>{{ totals.restored|usdt }} <small>USDT</small></dd></div>
       <div><dt>Affected users</dt><dd>{{ '{:,}'.format(totals.users) }} <small>{{ '{:,}'.format(totals.remaining) }} still owed</small></dd></div>
     </dl>
+    <p>Restored amounts include both balance credits and service fees paid from owed USDT. Review an account for the breakdown.</p>
     <label class="progress">{{ progress }}% restored
       <progress max="100" value="{{ progress }}"></progress>
     </label>

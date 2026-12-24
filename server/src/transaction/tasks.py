@@ -377,12 +377,15 @@ async def transactions_log_daily_stats(
             func.sum(Transaction.amount).filter(Transaction.currency == Currency.usdt),
             0,
         ),
+        func.coalesce(func.sum(Transaction.commission_from_owed), 0),
         func.count(Transaction.id),
         func.count(func.distinct(Transaction.user_id)),
     ).where(is_yesterday)
 
     t_row = await session.execute(trans_stmt)
-    volume_amount, should_be_count, transactions_unique_users = t_row.one()
+    volume_amount, owed_commission, should_be_count, transactions_unique_users = (
+        t_row.one()
+    )
 
     client_volume = func.sum(Transaction.amount).label("volume")
     top_clients = (
@@ -437,7 +440,9 @@ async def transactions_log_daily_stats(
             date=yesterday_date.strftime("%m-%d"),
             total_balance=total_balance,
             volume=volume_amount,
-            raw_commission_amount=fee_calculator.approx_before_fees(volume_amount),
+            raw_commission_amount=fee_calculator.approx_before_fees(
+                volume_amount + float(owed_commission)
+            ),
             transactions_count=should_be_count,
             transactions_unique_users=transactions_unique_users,
             new_users_count=new_users,

@@ -25,4 +25,9 @@ def balances(balance: Decimal, owed: Decimal, *, migrated: bool, english: bool) 
         label = "Awaiting restoration" if english else "Ожидает восстановления"
         amount = f"{owed:.6f}".rstrip("0").rstrip(".")
         text += f"\n{label}: <b>{amount} USDT</b>"
+        text += (
+            "\nService fees are deducted from this amount first."
+            if english
+            else "\nКомиссия сервиса сначала списывается из этой суммы."
+        )
     return text

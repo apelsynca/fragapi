@@ -1,9 +1,16 @@
-from decimal import Decimal
+from decimal import ROUND_DOWN, Decimal
+from typing import NamedTuple
 
 from src.config import settings
+from src.kit.jetton import USDT_DECIMALS
 
 # Gas of a USDT jetton transfer (~0.02 GRAM, the rest of attached TON returns)
 USDT_NETWORK_FEE = 0.03  # in USDT
+
+
+class PurchaseDebit(NamedTuple):
+    balance: Decimal
+    owed: Decimal
 
 
 class FeeCalculator:
@@ -32,11 +39,20 @@ class FeeCalculator:
         """Amount plus the API markup."""
         return amount * (1 + self.markup)
 
+    def split_debit(self, amount: Decimal, owed_balance: Decimal) -> PurchaseDebit:
+        """Only the percentage markup can be paid from outstanding USDT."""
+        base = amount + Decimal(str(self.network_fee))
+        commission = base * Decimal(str(self.markup))
+        if owed_balance < commission:
+            return PurchaseDebit(base + (commission - owed_balance), owed_balance)
+
+        # Outstanding balances are whole micro-USDT. Waive any smaller fraction
+        # rather than overdraw the ledger or charge it to the available balance.
+        covered = commission.quantize(Decimal(1).scaleb(-USDT_DECIMALS), ROUND_DOWN)
+        return PurchaseDebit(base, covered)
+
     def debit(self, amount: Decimal) -> Decimal:
-        """Keep the price exact through the balance comparison and subtraction."""
-        return (amount + Decimal(str(self.network_fee))) * (
-            1 + Decimal(str(self.markup))
-        )
+        return self.split_debit(amount, Decimal(0)).balance
 
     def total_cost(self, amount: float) -> float:
         """What the user is charged for sending `amount` USDT."""

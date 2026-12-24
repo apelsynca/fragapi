@@ -447,7 +447,6 @@ async def test_exact_available_balance_is_spendable(
     session, user, valid_tc_transaction, enqueue_task_mock
 ):
     user.balance = Decimal(str(fee_calculator.total_cost(5.25)))
-    user.owed_balance = Decimal(100)
     await session.flush()
     await transaction_service.send_from_tc(
         session,
@@ -457,7 +456,7 @@ async def test_exact_available_balance_is_spendable(
         FTMetadata(recipient="r", recipient_username="test", stars_amount=50),
     )
     assert user.balance == 0
-    assert user.owed_balance == 100
+    assert user.owed_balance == 0
 
 
 @pytest.mark.asyncio
@@ -483,14 +482,23 @@ async def test_invalid_purchase_gas_does_not_debit(
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("bulk", [False, True])
+@pytest.mark.parametrize(
+    ("owed", "available", "covered"),
+    [
+        ("0", "1.111", "0"),
+        ("0.005001", "1.105999", "0.005001"),
+        ("0.011", "1.10", "0.011"),
+        ("80", "1.10", "0.011"),
+    ],
+)
 async def test_exact_decimal_checkout(
-    session, user, enqueue_task_mock, bulk, monkeypatch
+    session, user, enqueue_task_mock, bulk, monkeypatch, owed, available, covered
 ):
     from src.config import settings
 
     monkeypatch.setattr(settings, "API_PRICE_MARKUP", 0.01)
-    user.balance = Decimal("1.111")  # (1.07 + 0.03) * 1.01, no rounding residue
-    user.owed_balance = Decimal(80)
+    user.balance = Decimal(available)  # 1.07 + 0.03 network + 0.011 commission
+    user.owed_balance = Decimal(owed)
     await session.flush()
     tc = get_tc_transaction(messages=[get_valid_tc_msg(amount=1.07)])
     metadata = FTMetadata(recipient="r", recipient_username="u", stars_amount=50)
@@ -505,6 +513,38 @@ async def test_exact_decimal_checkout(
         )
     await session.flush()
     await session.refresh(user)
-    assert result.amount == 1.111
+    await session.refresh(result)
+    assert result.amount == float(available)
+    assert result.commission_from_owed == Decimal(covered)
     assert user.balance == 0
-    assert user.owed_balance == 80
+    assert user.owed_balance == Decimal(owed) - Decimal(covered)
+
+
+@pytest.mark.asyncio
+async def test_bulk_spends_owed_in_order_only_on_affordable_items(
+    session, user, monkeypatch
+):
+    from src.config import settings
+
+    monkeypatch.setattr(settings, "API_PRICE_MARKUP", 0.01)
+    user.balance = Decimal("6.035")
+    user.owed_balance = Decimal("0.025")
+    await session.flush()
+    metadata = FTMetadata(recipient="r", recipient_username="u", stars_amount=50)
+    purchases = [
+        (get_tc_transaction(messages=[get_valid_tc_msg(amount=amount)]), metadata)
+        for amount in (0.97, 9.97, 1.97, 2.97)
+    ]
+    first, skipped, partial, last = await transaction_service.charge_bulk_from_tc(
+        session, user, TransactionReason.stars, purchases
+    )
+    assert first.amount == 1
+    assert first.commission_from_owed == Decimal("0.01")
+    assert isinstance(skipped, InsufficientFunds)
+    assert "need: 10.085" in skipped.message
+    assert partial.amount == 2.005
+    assert partial.commission_from_owed == Decimal("0.015")
+    assert last.amount == 3.03
+    assert last.commission_from_owed == 0
+    await session.refresh(user)
+    assert user.balance == user.owed_balance == 0

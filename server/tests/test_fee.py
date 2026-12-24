@@ -35,3 +35,11 @@ def test_approx_before_fees_reverts_total_cost(amount: float) -> None:
 @pytest.mark.parametrize("total", [0, USDT_NETWORK_FEE])
 def test_approx_before_fees_zero_within_network_fee(total: float) -> None:
     assert fee_calculator.approx_before_fees(total) == 0
+
+
+def test_covered_commission_does_not_overdraw_micro_usdt(monkeypatch):
+    monkeypatch.setattr(settings, "API_PRICE_MARKUP", 0.018)
+    debit = fee_calculator.split_debit(Decimal("0.970051"), Decimal(1))
+    assert debit.balance == Decimal("1.000051")
+    assert debit.owed == Decimal("0.018000")
+    assert fee_calculator.debit(Decimal("0.970051")) == Decimal("1.018051918")

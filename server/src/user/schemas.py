@@ -17,5 +17,8 @@ class UserRead(BaseUser):
     balance: Annotated[float, Field(description="Balance in balanceCurrency")]
     balance_currency: Currency
     owed_balance: Annotated[
-        float, Field(description="USDT awaiting restoration, not available to spend")
+        float,
+        Field(
+            description="Outstanding USDT automatically applied to service fees only"
+        ),
     ]

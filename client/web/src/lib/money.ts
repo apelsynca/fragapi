@@ -1,5 +1,15 @@
 export type Currency = 'usdt' | 'ton'
 
+const summaryAmount = new Intl.NumberFormat('en-US', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+  useGrouping: false,
+})
+
+export function formatBalance(amount: number, currency: Currency) {
+  return `${summaryAmount.format(amount)} ${currency.toUpperCase()}`
+}
+
 // Keep micro-USDT, nano-TON and sub-cent purchase fees visible.
 export function formatMoney(amount: number, currency: Currency) {
   const value = amount.toFixed(9).replace(/(\.\d{2}.*?)0+$/, '$1')
