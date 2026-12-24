@@ -3,8 +3,9 @@ from datetime import timedelta
 from enum import StrEnum
 from typing import Literal
 
-from pydantic import Field, PostgresDsn
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy.engine import URL
 
 from src.enums import TelegramLogSender
 
@@ -130,16 +131,16 @@ class Settings(BaseSettings):
         return f"amqp://{self.AMQP_USER}:{self.AMQP_PWD}@{self.AMQP_HOST}:{self.AMQP_PORT}/"
 
     def get_postgres_dsn(self, driver: Literal["asyncpg", "psycopg2"]) -> str:
-        return str(
-            PostgresDsn.build(
-                scheme=f"postgresql+{driver}",
-                username=self.POSTGRES_USER,
-                password=self.POSTGRES_PWD,
-                host=self.POSTGRES_HOST,
-                port=self.POSTGRES_PORT,
-                path=self.POSTGRES_DATABASE,
-            )
-        )
+        # Pass raw credentials to SQLAlchemy; '%' and other URL characters
+        # in generated passwords must round-trip literally through Alembic.
+        return URL.create(
+            f"postgresql+{driver}",
+            username=self.POSTGRES_USER,
+            password=self.POSTGRES_PWD,
+            host=self.POSTGRES_HOST,
+            port=self.POSTGRES_PORT,
+            database=self.POSTGRES_DATABASE,
+        ).render_as_string(hide_password=False)
 
     def is_development(self) -> bool:
         return self.is_environment({Environment.development})

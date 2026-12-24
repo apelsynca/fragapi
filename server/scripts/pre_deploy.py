@@ -68,9 +68,11 @@ def main() -> None:
     # Serialize application replicas across both Alembic and the committed cutover.
     # The separately connected session owns no table locks and closes on errors.
     connection = psycopg2.connect(
-        str(settings.get_postgres_dsn("psycopg2")).replace(
-            "postgresql+psycopg2://", "postgresql://", 1
-        )
+        user=settings.POSTGRES_USER,
+        password=settings.POSTGRES_PWD,
+        host=settings.POSTGRES_HOST,
+        port=settings.POSTGRES_PORT,
+        dbname=settings.POSTGRES_DATABASE,
     )
     try:
         connection.autocommit = True

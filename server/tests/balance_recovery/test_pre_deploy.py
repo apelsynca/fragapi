@@ -91,3 +91,16 @@ async def test_maintenance_no_app_routes(monkeypatch, rate):
         assert (await client.get("/healthz")).json() == {"status": "maintenance"}
         assert (await client.get("/openapi.json")).status_code == 503
         assert (await client.post("/backoffice/recovery")).status_code == 503
+
+
+@pytest.mark.parametrize(
+    "password", ["pass#word/?@:", "literal%20value", "percent%plus+"]
+)
+def test_deployment_credentials_round_trip(monkeypatch, password):
+    from sqlalchemy.engine import make_url
+
+    from scripts.db import get_config
+
+    monkeypatch.setattr(settings, "POSTGRES_PWD", password)
+    assert make_url(settings.get_postgres_dsn("asyncpg")).password == password
+    assert make_url(get_config().get_main_option("sqlalchemy.url")).password == password
