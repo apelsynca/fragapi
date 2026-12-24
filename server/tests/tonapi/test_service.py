@@ -4,7 +4,6 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from pytest_mock import MockerFixture
 from pytonapi.exceptions import TONAPIBadRequestError, TONAPINotFoundError
-from pytonapi.rest import TonapiRestClient
 from ton_core import Address, TextCommentBody, begin_cell
 
 from src.config import settings
@@ -48,7 +47,7 @@ def sleep_mock(mocker: MockerFixture) -> MagicMock:
 @pytest.fixture(autouse=True)
 def tonapi_rest_client_mock(mocker: MockerFixture) -> MagicMock:
     mock_client = AsyncMock()
-    mock_rest = mocker.patch("src.tonapi.service.rest_client", spec=TonapiRestClient)
+    mock_rest = mocker.patch("src.tonapi.service.TonapiRestClient").return_value
 
     mock_rest.__aenter__.return_value = mock_client
     mock_rest.__aexit__.return_value = None
@@ -75,8 +74,8 @@ def get_webhook_message(
     return TonAPIWebhookMessage(
         event_type=rstr("wrong_event") if event_type is None else event_type,
         account_id=rstr("canbeany") if account_id is None else account_id,
-        lt=tonapi_service._last_lt + 1000 if lt is None else lt,
-        tx_hash=rstr("canbeany") if tx_hash is None else tx_hash,
+        lt=1000 if lt is None else lt,
+        tx_hash="ab" * 32 if tx_hash is None else tx_hash,
     )
 
 
@@ -172,10 +171,11 @@ async def test_logs_on_get_tx_not_found_and_does_not_call(
     )
 
     # When
-    await tonapi_service.process_webhook_acc_tx(
-        session=session, webhook_message=valid_webhook_message
-    )
-
+    with pytest.raises(FragError) as error:
+        await tonapi_service.process_webhook_acc_tx(
+            session=session, webhook_message=valid_webhook_message
+        )
+    assert error.value.status_code == 503
     deposit_service.complete_ton.assert_not_called()
     log_mock.warning.assert_called_once_with(
         "tonapi.process_webhook_acc_tx transaction is not found",
@@ -225,10 +225,11 @@ async def test_logs_on_get_tx_any_error_and_does_not_call(
     tonapi_rest_client_mock.blockchain.get_transaction.side_effect = exc
 
     # When
-    await tonapi_service.process_webhook_acc_tx(
-        session=session, webhook_message=valid_webhook_message
-    )
-
+    with pytest.raises(FragError) as error:
+        await tonapi_service.process_webhook_acc_tx(
+            session=session, webhook_message=valid_webhook_message
+        )
+    assert error.value.status_code == 503
     deposit_service.complete_ton.assert_not_called()
     log_mock.exception.assert_called_once_with(
         "tonapi.process_webhook_acc_tx unknown exception"
@@ -236,7 +237,7 @@ async def test_logs_on_get_tx_any_error_and_does_not_call(
 
 
 @pytest.mark.asyncio
-async def test_all_good_right_calls_and_sets_lt(
+async def test_old_delivery_is_still_processed(
     save_fixture: SaveFixture,
     deposit_service: MagicMock,
     session: AsyncSession,
@@ -249,8 +250,8 @@ async def test_all_good_right_calls_and_sets_lt(
     webhook_message = get_webhook_message(
         event_type="account_tx",
         account_id=WALLET_RAW,
-        lt=99999999999999999111,
-        tx_hash="my_tx_hash_SHOULD_REDO",
+        lt=1,
+        tx_hash="ab" * 32,
     )
 
     usual_transaction = await create_ton_transaction(
@@ -258,7 +259,11 @@ async def test_all_good_right_calls_and_sets_lt(
     )
     transaction_service_mock.create_as_tonapi_internal.return_value = usual_transaction
 
-    tonapi_tx_mock = create_tonapi_transaction_mock(destination_address_raw=WALLET_RAW)
+    tonapi_tx_mock = create_tonapi_transaction_mock(
+        hash=webhook_message.tx_hash,
+        source_address_raw="0:" + "42" * 32,
+        destination_address_raw=WALLET_RAW,
+    )
     tonapi_rest_client_mock.blockchain.get_transaction.return_value = tonapi_tx_mock
 
     mocker.patch.object(
@@ -273,7 +278,7 @@ async def test_all_good_right_calls_and_sets_lt(
     )
 
     tonapi_rest_client_mock.blockchain.get_transaction.assert_called_once_with(
-        transaction_id="my_tx_hash_SHOULD_REDO"
+        transaction_id="ab" * 32
     )
     transaction_service_mock.create_as_tonapi_internal.assert_called_once_with(
         session=session, tonapi_transaction=tonapi_tx_mock
@@ -281,8 +286,6 @@ async def test_all_good_right_calls_and_sets_lt(
     deposit_service.complete_ton.assert_called_once_with(
         session=session, transaction=usual_transaction, ref_hash=ref_hash
     )
-
-    assert tonapi_service._last_lt >= 99999999999999999111
 
 
 @pytest.mark.asyncio
@@ -297,7 +300,10 @@ async def test_if_wrong_comment_hash_resolve_logs_and_returns(
     log_mock = mocker.patch("src.tonapi.service.log", spec=Logger)
 
     tonapi_tx_mock = create_tonapi_transaction_mock(
-        comment="Completelly wrong text", destination_address_raw=WALLET_RAW
+        hash=valid_webhook_message.tx_hash,
+        source_address_raw="0:" + "42" * 32,
+        comment="Unrecognized memo",
+        destination_address_raw=WALLET_RAW,
     )
     tonapi_rest_client_mock.blockchain.get_transaction.return_value = tonapi_tx_mock
 
@@ -349,6 +355,7 @@ async def test_usdt_jetton_notify_completes_usdt_deposit(
     transaction_service_mock.create_as_tonapi_internal.return_value = usual_transaction
 
     tonapi_tx_mock = create_tonapi_transaction_mock(
+        hash="ab" * 32,
         source_address_raw=usdt_jetton_wallet_address.to_str(is_user_friendly=False),
         destination_address_raw=WALLET_RAW,
         account_address_raw=WALLET_RAW,
@@ -386,6 +393,7 @@ async def test_jetton_notify_from_other_jetton_wallet_is_ignored(
     )
     # e.g. a fake jetton, or anyone just sending a notification-looking message
     tonapi_tx_mock = create_tonapi_transaction_mock(
+        hash="ab" * 32,
         source_address_raw=Address(
             "UQBKDU9Ws58AyUg32EFMliW2eTNloL6wKXcWnZu-hZMiN-Do"
         ).to_str(is_user_friendly=False),

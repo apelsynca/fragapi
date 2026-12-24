@@ -31,7 +31,12 @@ class WalletManager:
         selected_wallet = self.wallet
         await selected_wallet.refresh()
 
-        if selected_wallet.balance <= amount:
+        if (
+            amount <= 0
+            or selected_wallet.balance - amount
+            < to_nano(settings.WALLET_TON_GAS_RESERVE)
+            or selected_wallet.balance <= amount
+        ):
             raise WalletManagerError(
                 f"There is no wallet with balance for required amount = {amount}"
             )
@@ -62,7 +67,7 @@ class WalletManager:
             )
 
         await selected_wallet.refresh()
-        if selected_wallet.balance <= ton_amount:
+        if ton_amount <= 0 or usdt_units <= 0 or selected_wallet.balance <= ton_amount:
             raise WalletManagerError(
                 f"There is no wallet with TON for the gas amount = {ton_amount}"
             )

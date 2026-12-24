@@ -4,8 +4,10 @@ import structlog
 from pytonapi.exceptions import TONAPIBadRequestError, TONAPINotFoundError
 from pytonapi.rest import TonapiRestClient
 from pytonapi.rest.models import Transaction as TonAPITransaction
+from sqlalchemy import func, select
 from ton_core import Address
 
+from src.config import settings
 from src.deposit.address import is_deposit_address
 from src.deposit.service import deposit as deposit_service
 from src.deposit.ton_payload import TonDepositPayload
@@ -19,7 +21,6 @@ from src.logging import Logger
 from src.models import TonTransaction
 from src.postgres import AsyncSession
 from src.ton_transaction.service import ton_transaction as ton_transaction_service
-from src.tonapi.rest import rest_client
 from src.tonapi.schemas import TonAPIWebhookMessage
 from src.wallet.usdt import get_usdt_jetton_wallet_address
 
@@ -30,50 +31,48 @@ class TonAPIService:
     RETRY_LIMIT: int = 3
     SEARCH_RETRY_SLEEP_FOR: float = 2.5
 
-    _last_lt: int = 0
-
-    def __init__(self) -> None:
-        # PERF: starting value prefetch?! (rethink when multi-wallet)
-        self._last_lt = 100_000_000_000_000
-
     async def process_webhook_acc_tx(
         self, session: AsyncSession, webhook_message: TonAPIWebhookMessage
     ) -> None:
-        if webhook_message.lt < self._last_lt:
-            log.warning(
-                "tonapi.process_webhook_acc_tx skipping by lt", lt=webhook_message.lt
-            )
-            return
-
         if webhook_message.event_type != "account_tx":
-            raise FragError("Wrong event type")
+            raise BadRequest("Wrong event type")
 
         if not is_deposit_address(webhook_message.account_id):
-            raise FragError("Wrong account id")
+            raise BadRequest("Wrong account id")
 
         try:
             await asyncio.sleep(0.85)  # let tonapi process it
             tonapi_transaction = await self.get_blockchain_transaction(
                 tx_hash=webhook_message.tx_hash
             )
-        except ResourceNotFound:
+        except ResourceNotFound as exc:
             log.warning(
                 "tonapi.process_webhook_acc_tx transaction is not found",
                 tx_hash=webhook_message.tx_hash,
             )
-            return
+            raise FragError(
+                "TonAPI transaction not yet indexed", status_code=503
+            ) from exc
         except BadRequest:
             log.warning(
                 "tonapi.process_webhook_acc_tx transaction bad request",
                 tx_hash=webhook_message.tx_hash,
             )
             return
-        except Exception:
+        except Exception as exc:
             log.exception("tonapi.process_webhook_acc_tx unknown exception")
-            return
+            raise FragError("TonAPI temporarily unavailable", status_code=503) from exc
 
         in_msg = tonapi_transaction.in_msg
-        if in_msg is None or in_msg.msg_type != "int_msg":
+        if (
+            in_msg is None
+            or in_msg.msg_type != "int_msg"
+            or in_msg.source is None
+            or in_msg.bounced
+            or not tonapi_transaction.success
+            or tonapi_transaction.aborted
+            or tonapi_transaction.hash.lower() != webhook_message.tx_hash.lower()
+        ):
             log.debug("tonapi.process_webhook_acc_tx skip non-internal transaction")
             return
 
@@ -89,6 +88,19 @@ class TonAPIService:
             )
             return
 
+        # Webhooks arrive out of order and across processes. Serialize duplicate
+        # deliveries by chain hash, not by a process-local logical time cutoff.
+        tx_hash = tonapi_transaction.hash.lower()
+        await session.execute(
+            select(func.pg_advisory_xact_lock(func.hashtextextended(tx_hash, 0)))
+        )
+        if await session.scalar(
+            select(TonTransaction.id).where(
+                TonTransaction.message_hash.is_(None),
+                TonTransaction.hash.in_([tx_hash, tx_hash.upper()]),
+            )
+        ):
+            return
         transaction = await ton_transaction_service.create_as_tonapi_internal(
             session=session, tonapi_transaction=tonapi_transaction
         )
@@ -120,8 +132,6 @@ class TonAPIService:
             tx_hash=webhook_message.tx_hash,
             account_id=webhook_message.account_id,
         )
-
-        self._last_lt = max(self._last_lt, webhook_message.lt)
 
         await deposit_service.complete_ton(
             session=session,
@@ -172,8 +182,6 @@ class TonAPIService:
             usdt_units=notification.amount,
         )
 
-        self._last_lt = max(self._last_lt, webhook_message.lt)
-
         await deposit_service.complete_usdt(
             session=session,
             transaction=transaction,
@@ -182,7 +190,7 @@ class TonAPIService:
         )
 
     async def get_blockchain_transaction(self, tx_hash: str) -> TonAPITransaction:
-        async with rest_client as client:
+        async with TonapiRestClient(api_key=settings.TONAPI_API_KEY) as client:
             return await self._search_bc_trans_with_retry(
                 client=client, tx_hash=tx_hash
             )

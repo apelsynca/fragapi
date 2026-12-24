@@ -9,8 +9,9 @@ from pytest_mock import MockerFixture
 from ton_core import Address, Cell, ExternalMessage, to_nano
 
 from src.balance_migration.service import BalancesNotMigrated
+from src.config import settings
 from src.enums import Currency, TransactionReason
-from src.exceptions import FragRequestValidationError, InsufficientFunds
+from src.exceptions import FragError, FragRequestValidationError, InsufficientFunds
 from src.fee import fee_calculator
 from src.kit.pagination import PaginationParams
 from src.kit.ton_connect import TonConnectMessage, TonConnectTransaction
@@ -440,3 +441,46 @@ async def test_create_from_tc_raises_validation_if_not_jetton_transfer(
             reason=TransactionReason.stars,
             metadata=FTMetadata(recipient="", recipient_username=""),
         )
+
+
+@pytest.mark.asyncio
+async def test_exact_available_balance_is_spendable(
+    session, user, valid_tc_transaction, enqueue_task_mock
+):
+    user.balance = Decimal(str(fee_calculator.total_cost(5.25)))
+    user.owed_balance = Decimal(100)
+    await session.flush()
+    await transaction_service.send_from_tc(
+        session,
+        valid_tc_transaction,
+        user,
+        TransactionReason.stars,
+        FTMetadata(recipient="r", recipient_username="test", stars_amount=50),
+    )
+    assert user.balance == 0
+    assert user.owed_balance == 100
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("bad_term", ["disabled", "recipient", "gas"])
+async def test_unapproved_payments_do_not_debit(
+    session, user, valid_tc_transaction, enqueue_task_mock, monkeypatch, bad_term
+):
+    user.balance = Decimal(500)
+    await session.flush()
+    if bad_term == "gas":
+        valid_tc_transaction.messages[0].amount = to_nano(3)
+    else:
+        recipients = [] if bad_term == "disabled" else ["0:" + "12" * 32]
+        monkeypatch.setattr(settings, "FRAGMENT_USDT_RECIPIENTS", recipients)
+    with pytest.raises(FragError) as err:
+        await transaction_service.send_from_tc(
+            session,
+            valid_tc_transaction,
+            user,
+            TransactionReason.stars,
+            FTMetadata(recipient="r", recipient_username="test", stars_amount=50),
+        )
+    assert err.value.status_code == 503
+    assert user.balance == 500
+    enqueue_task_mock.assert_not_called()

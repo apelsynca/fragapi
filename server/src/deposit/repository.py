@@ -20,7 +20,11 @@ class DepositRepository(
 
     async def get_by_hash(self, hash: str, *, options: Options = ()):
         stmt = self.get_base_stmt().where(self.model.hash == hash).options(*options)
-        return await self.get_one_or_none(stmt=stmt.with_for_update(of=Deposit))
+        return await self.get_one_or_none(
+            stmt=stmt.with_for_update(of=Deposit).execution_options(
+                populate_existing=True
+            )
+        )
 
     def get_sorting_clause(self, property: DepositSortProperty) -> SortingClause:
         match property:

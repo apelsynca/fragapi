@@ -22,7 +22,7 @@ from tests.fixtures.random_objects import (
 @pytest.fixture(autouse=True)
 def toncenter_mock(mocker: MockerFixture) -> MagicMock:
     client = MagicMock(spec=ToncenterClient)
-    mocker.patch("src.ton_transaction.tasks.create_toncenter", return_value=client)
+    mocker.patch("src.wallet.lookup.create_toncenter", return_value=client)
     return client
 
 
@@ -71,13 +71,13 @@ async def test_lookup_paginates_past_first_100_transactions(
     matching.cell = MagicMock()
     matching.in_msg.is_external = True
     matching.cell.hash = b"found"
-    mocker.patch("src.ton_transaction.tasks.Cell.one_from_boc")
+    mocker.patch("src.wallet.lookup.Cell.one_from_boc")
     mocker.patch(
-        "src.ton_transaction.tasks.Transaction.deserialize",
+        "src.wallet.lookup.Transaction.deserialize",
         side_effect=[unrelated] * 100 + [matching],
     )
     mocker.patch(
-        "src.ton_transaction.tasks.normalize_hash",
+        "src.wallet.lookup.normalize_hash",
         side_effect=["different"] * 100 + ["external-hash"],
     )
     toncenter_mock.provider = MagicMock()
@@ -124,13 +124,9 @@ async def test_lookup_sets_chain_hash_on_every_purchase_of_a_bulk(
     matching.cell = MagicMock()
     matching.in_msg.is_external = True
     matching.cell.hash = b"found"
-    mocker.patch("src.ton_transaction.tasks.Cell.one_from_boc")
-    mocker.patch(
-        "src.ton_transaction.tasks.Transaction.deserialize", return_value=matching
-    )
-    mocker.patch(
-        "src.ton_transaction.tasks.normalize_hash", return_value="external-hash"
-    )
+    mocker.patch("src.wallet.lookup.Cell.one_from_boc")
+    mocker.patch("src.wallet.lookup.Transaction.deserialize", return_value=matching)
+    mocker.patch("src.wallet.lookup.normalize_hash", return_value="external-hash")
     toncenter_mock.provider = MagicMock()
     toncenter_mock.provider.get_transactions = AsyncMock(
         return_value=MagicMock(result=[MagicMock(data="boc")])
@@ -153,7 +149,9 @@ async def test_lookup_sets_chain_hash_on_every_purchase_of_a_bulk(
 
 
 @pytest.mark.asyncio
-async def test_deposit_chain_hash_stays_unique(save_fixture: SaveFixture) -> None:
+async def test_deposit_chain_hash_stays_unique(
+    save_fixture: SaveFixture, session: AsyncSession
+) -> None:
     def deposit_transaction() -> TonTransaction:
         return TonTransaction(
             nano_amount=1,
@@ -165,4 +163,5 @@ async def test_deposit_chain_hash_stays_unique(save_fixture: SaveFixture) -> Non
 
     await save_fixture(deposit_transaction())
     with pytest.raises(IntegrityError):
-        await save_fixture(deposit_transaction())
+        async with session.begin_nested():
+            await save_fixture(deposit_transaction())

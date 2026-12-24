@@ -64,9 +64,15 @@ Why use it, over just fragment?:
 - No need in 24 words or code interaction with ton wallet at all.
 - Can setup in 2 clicks notifications about your fragment transactions
 
+### Balances and deposits
+
+Read `GET /v1/users/me` before charging. Only `balance` in `balanceCurrency` is available. After cutover this is USDT. `owedBalance` is not spendable. A restoration reduces it and increases `balance` by the same amount, without creating a deposit.
+
+Send USDT on TON using the [USDT payload](/en/docs/api/deposit/request_usdt_deposit) or [memo](/en/docs/api/deposit/request_usdt_deposit_via_memo). Use the exact returned amount and a fresh memo or payload for each transfer. TON deposits require an enabled conversion route. A `503` means do not send funds. While a deposit is `converting`, wait rather than paying again. Read `creditedAmount` in [deposit history](/en/docs/api/deposit/list_deposits) for the actual USDT credit. For TON, this is the received USDT less the estimated gas charge.
+
 ### Commission
 
-Service takes commission for each transaction. <b>~2%</b> (1.8% + network fee of +-0.001 GRAM)
+Purchase cost is the USDT price plus a 0.03 USDT network charge, then the service markup. Use the returned transaction amount and currency for accounting. Historical purchases may be in TON.
 
 ---
 

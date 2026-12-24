@@ -133,7 +133,6 @@ async def test_only_credit_transfers_to_our_wallet(
     mocker.patch.object(tonapi, "get_blockchain_transaction", return_value=tx)
     mocker.patch("src.tonapi.service.asyncio.sleep")
     notify = mocker.patch("src.deposit.service.enqueue_new_deposit_admin_log_task")
-    monkeypatch.setattr(tonapi, "_last_lt", 0)
 
     response = await client.post(WEBHOOK, headers=AUTH, json=EVENT)
 
@@ -149,12 +148,53 @@ async def test_only_credit_transfers_to_our_wallet(
         assert saved.ton_transaction_id == transaction.id
         assert saved.status == DepositStatus.completed
         assert saved.user.balance == deposit.amount
-        assert tonapi._last_lt == EVENT["lt"]
+        replay = await client.post(WEBHOOK, headers=AUTH, json={**EVENT, "lt": 1})
+        assert replay.status_code == 200
+        assert (
+            await session.scalar(select(User.balance).where(User.id == saved.user_id))
+            == deposit.amount
+        )
         notify.assert_called_once()
     else:
         assert transaction is None
         assert saved.ton_transaction_id is None
         assert saved.status == DepositStatus.pending
         assert saved.user.balance == 0
-        assert tonapi._last_lt == 0
         notify.assert_not_called()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "flag", ["bounced", "aborted", "failed", "mismatch", "missing_source"]
+)
+async def test_invalid_transfers_are_not_recorded(client, mocker, flag):
+    tx = create_tonapi_transaction_mock(
+        hash=TX_HASH,
+        destination_address_raw=WALLET_RAW,
+        source_address_raw=OTHER_WALLET,
+    )
+    if flag == "missing_source":
+        tx.in_msg.source = None
+    tx.in_msg.bounced = flag == "bounced"
+    tx.aborted = flag == "aborted"
+    tx.success = flag != "failed"
+    if flag == "mismatch":
+        tx.hash = "01" * 32
+    mocker.patch.object(tonapi, "get_blockchain_transaction", return_value=tx)
+    mocker.patch("src.tonapi.service.asyncio.sleep")
+    create = mocker.patch(
+        "src.tonapi.service.ton_transaction_service.create_as_tonapi_internal"
+    )
+    response = await client.post(WEBHOOK, headers=AUTH, json=EVENT)
+    assert response.status_code == 200
+    create.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_retry_provider_outage(client, mocker):
+    mocker.patch.object(
+        tonapi, "get_blockchain_transaction", side_effect=TimeoutError()
+    )
+    mocker.patch("src.tonapi.service.asyncio.sleep")
+    response = await client.post(WEBHOOK, headers=AUTH, json=EVENT)
+    assert response.status_code == 503

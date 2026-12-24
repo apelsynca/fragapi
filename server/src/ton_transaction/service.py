@@ -110,7 +110,7 @@ class TonTransactionService:
 
         return await repository.create(
             TonTransaction(
-                hash=tonapi_transaction.hash,
+                hash=tonapi_transaction.hash.lower(),
                 nano_amount=in_msg.value,
                 from_address=in_msg.source.address,
                 to_address=in_msg.destination.address,

@@ -38,6 +38,7 @@ from src.kit.jetton import from_usdt_units
 from src.models import User
 from src.postgres import create_async_engine
 from src.stonfi.client import stonfi_client
+from src.stonfi.settlement import validate_quote
 from src.stonfi.swap import PTON_V2_TON_TRANSFER_GAS, build_ton_to_jetton_swap
 from src.wallet.manager import WalletManager
 from src.wallet.send_gate import WalletSendGate, create_wallet_send_redis
@@ -199,6 +200,7 @@ async def _run(dry_run: bool, yes: bool) -> None:
 
         if dry_run:
             return
+        validate_quote(simulation, offer)
         if not yes:
             typer.confirm("Swap and migrate balances?", abort=True)
 

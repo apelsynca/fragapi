@@ -80,6 +80,7 @@ async def valid_transaction(
     transaction = await create_ton_transaction(
         save_fixture,
         message_hash=valid_tc_transaction_hash,
+        amount=0.05,
     )
     return await create_transaction(
         save_fixture, user=user, ton_transaction=transaction
@@ -635,7 +636,7 @@ def _bulk_purchase_tc(ref: str, valid_for: timedelta) -> TonConnectTransaction:
         messages=[
             TonConnectMessage(
                 address="UQANtyTiJuWgo5cTdrVlzpTzhYD3Heg3ssPoeAW2dM2v6nR1",
-                amount=to_nano(1),
+                amount=to_nano("0.05"),
                 payload=get_usdt_transfer_payload(1, ref),
             )
         ]
@@ -658,7 +659,7 @@ async def _bulk_purchases(
             dest=Address(tc_msg.address), body=tc_msg.get_payload_cell()
         ).normalized_hash
         ton_transaction = await create_ton_transaction(
-            save_fixture, message_hash=message_hash
+            save_fixture, message_hash=message_hash, amount=0.05
         )
         transactions.append(
             await create_transaction(
@@ -692,7 +693,7 @@ async def test_bulk_sends_all_purchases_in_one_message_once(
     manager.wallet.client.send_message.assert_awaited_once()
     check_wallet.assert_awaited_once_with(
         jetton_wallet_address=Address(tc_transactions[0].messages[0].address),
-        ton_amount=to_nano(2),
+        ton_amount=to_nano("0.10"),
         usdt_units=2_000_000,
     )
     build = manager.wallet.build_external_message
@@ -764,3 +765,29 @@ async def test_bulk_enqueues_one_digest_instead_of_a_log_per_purchase(
     assert [t.id for t in digest_mock.call_args.kwargs["transactions"]] == [
         t.id for t in transactions
     ]
+
+
+@pytest.mark.asyncio
+async def test_worker_rejects_changed_gas_and_duplicate_purchase(
+    session, valid_transaction, valid_tc_transaction
+):
+    manager = FakeWalletManager()
+    valid_tc_transaction.messages[0].amount += 1
+    with pytest.raises(BadRequest, match="gas"):
+        await process_purchases(
+            session,
+            [valid_transaction.id],
+            [valid_tc_transaction],
+            manager,
+            ImmediateGate(),
+        )
+    valid_tc_transaction.messages[0].amount -= 1
+    with pytest.raises(BadRequest, match="distinct"):
+        await process_purchases(
+            session,
+            [valid_transaction.id] * 2,
+            [valid_tc_transaction] * 2,
+            manager,
+            ImmediateGate(),
+        )
+    manager.wallet.build_external_message.assert_not_called()

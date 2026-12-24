@@ -14,6 +14,8 @@
     "gifts/get_gift_model_by_collection_and_name",
     "deposit/request_ton_deposit",
     "deposit/request_ton_deposit_via_memo",
+    "deposit/request_usdt_deposit",
+    "deposit/request_usdt_deposit_via_memo",
     "deposit/list_deposits",
     "transactions/list_transactions"
   ]

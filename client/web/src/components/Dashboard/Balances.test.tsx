@@ -14,6 +14,7 @@ import { m } from '#/paraglide/messages'
 
 const mocks = vi.hoisted(() => ({
   account: { address: '0:' + 'a'.repeat(64), chain: '-239' },
+  tonEnabled: true,
   prepare: vi.fn(),
   send: vi.fn(),
 }))
@@ -31,7 +32,12 @@ vi.mock('@tonconnect/ui-react', () => ({
 }))
 vi.mock('@tanstack/react-start', () => ({ useServerFn: (fn: unknown) => fn }))
 vi.mock('#/server-api/deposits', () => ({
-  fetchDepositOptions: () => ({ minUsdt: 2, minTon: 0.5, usdtGasTon: 0.05 }),
+  fetchDepositOptions: () => ({
+    tonEnabled: mocks.tonEnabled,
+    minUsdt: 2,
+    minTon: 0.5,
+    usdtGasTon: 0.05,
+  }),
   requestPayment: mocks.prepare,
 }))
 vi.mock('#/lib/queries', () => ({
@@ -43,6 +49,7 @@ vi.mock('#/lib/queries', () => ({
 
 beforeEach(() => {
   vi.clearAllMocks()
+  mocks.tonEnabled = true
   mocks.account = { address: '0:' + 'a'.repeat(64), chain: '-239' }
 })
 afterEach(cleanup)
@@ -189,4 +196,12 @@ it('does not sign after a wallet switch', async () => {
   await waitFor(() => expect(submit.hasAttribute('disabled')).toBe(false))
   expect(mocks.prepare).toHaveBeenCalledOnce()
   expect(mocks.send).not.toHaveBeenCalled()
+})
+
+it('keeps USDT deposits available when TON swaps are disabled', async () => {
+  mocks.tonEnabled = false
+  const { input, submit } = await openDeposit()
+  expect(screen.getByText('TON').hasAttribute('disabled')).toBe(true)
+  fireEvent.change(input, { target: { value: '5' } })
+  expect(submit.hasAttribute('disabled')).toBe(false)
 })

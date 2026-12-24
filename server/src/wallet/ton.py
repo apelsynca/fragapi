@@ -1,4 +1,4 @@
-from ton_core import NetworkGlobalID
+from ton_core import Address, NetworkGlobalID
 from tonutils.clients import ToncenterClient
 from tonutils.contracts import WalletV5R1
 
@@ -21,4 +21,6 @@ toncenter = create_toncenter(NETWORK)
 
 def create_wallet() -> WalletV5R1:
     wallet, *_ = WalletV5R1.from_mnemonic(toncenter, settings.WALLET_MNEMONIC)  # pyright: ignore
+    if wallet.address != Address(settings.TON_ADDRESS):
+        raise ValueError("Signing wallet does not match configured TON_ADDRESS")
     return wallet

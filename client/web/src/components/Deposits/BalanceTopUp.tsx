@@ -50,7 +50,11 @@ export default function BalanceTopUp() {
   const usdt = currency === 'usdt'
   const min = usdt ? options?.minUsdt : options?.minTon
   const value = depositAmount(amount, currency)
-  const valid = min !== undefined && value !== null && Number(value) >= min
+  const valid =
+    (usdt || options?.tonEnabled === true) &&
+    min !== undefined &&
+    value !== null &&
+    Number(value) >= min
   const mainnet = account.chain === CHAIN.MAINNET
 
   async function handlePayment() {
@@ -113,7 +117,7 @@ export default function BalanceTopUp() {
                 variant={currency === token ? 'default' : 'outline'}
                 type="button"
                 aria-pressed={currency === token}
-                disabled={loading}
+                disabled={loading || (token === 'ton' && !options?.tonEnabled)}
                 onClick={() => {
                   if (token !== currency) {
                     setCurrency(token)
@@ -146,7 +150,7 @@ export default function BalanceTopUp() {
             >
               {!mainnet ? (
                 <p role="alert">{m.deposit_mainnet()}</p>
-              ) : isError ? (
+              ) : isError || (!usdt && options && !options.tonEnabled) ? (
                 <p role="alert">{m.deposit_unavailable()}</p>
               ) : (
                 options &&

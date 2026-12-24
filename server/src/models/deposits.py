@@ -2,7 +2,7 @@ from enum import StrEnum
 from typing import TYPE_CHECKING
 from uuid import UUID
 
-from sqlalchemy import Enum, ForeignKey
+from sqlalchemy import BigInteger, Enum, ForeignKey
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from src.enums import Currency
@@ -33,7 +33,13 @@ class Deposit(RecordModel):
     # USDT that was added to the balance (= amount for USDT deposits)
     credited_amount: Mapped[float | None] = mapped_column(default=None)
     # outgoing STON.fi swap of a TON deposit
-    swap_message_hash: Mapped[str | None] = mapped_column(default=None)
+    swap_message_hash: Mapped[str | None] = mapped_column(unique=True, default=None)
+    swap_router: Mapped[str | None]
+    swap_usdt_wallet: Mapped[str | None]
+    swap_min_units: Mapped[int | None] = mapped_column(BigInteger)
+    swap_fee_units: Mapped[int | None] = mapped_column(BigInteger)
+    swap_receipt_hash: Mapped[str | None] = mapped_column(unique=True)
+    swap_received_units: Mapped[int | None] = mapped_column(BigInteger)
     hash: Mapped[str] = mapped_column(unique=True)
 
     ton_transaction_id: Mapped[UUID | None] = mapped_column(

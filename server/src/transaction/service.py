@@ -103,7 +103,7 @@ class TransactionService:
 
         # NOTE: in this case, ton transaction is unsaved here, which is good.
         debit = Decimal(str(transaction.amount))
-        if user.balance <= debit:
+        if user.balance < debit:
             raise InsufficientFunds(required_amount=transaction.amount)
 
         user.balance -= debit
@@ -143,7 +143,7 @@ class TransactionService:
         for tc_transaction, metadata in purchases:
             amount = self._amount_with_fee(tc_transaction)
             debit = Decimal(str(amount))
-            if user.balance <= debit:
+            if user.balance < debit:
                 results.append(InsufficientFunds(required_amount=amount))
                 continue
 

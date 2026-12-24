@@ -86,7 +86,8 @@ async def lifespan(_: FastAPI) -> AsyncGenerator[State]:
 
     await broker.shutdown()
 
-    await bot.delete_webhook()
+    # Registration is shared across replicas. An old instance shutting down
+    # must not remove the replacement instance's webhook.
     await bot.session.close()
 
     log.info("FragAPI stopped")

@@ -40,21 +40,26 @@ class Settings(BaseSettings):
     DOCS_URL: str = "https://docs.fragapi.com"
 
     TON_ADDRESS: str = ""
-    TONCENTER_API_KEY: str = ""
-    TONAPI_API_KEY: str = ""
+    TONCENTER_API_KEY: str = Field(default="", repr=False)
+    TONAPI_API_KEY: str = Field(default="", repr=False)
     TONAPI_WEBHOOK_SECRET_TOKEN: str = Field(default="", repr=False)
 
-    WALLET_MNEMONIC: list[str] = []
+    WALLET_MNEMONIC: list[str] = Field(default_factory=list, repr=False)
     WALLET_SEND_INTERVAL_SECONDS: float = Field(ge=0, default=10)
 
     BACKOFFICE_USERNAME: str | None = None
     BACKOFFICE_PASSWORD_HASH: str | None = Field(default=None, repr=False)
 
     USDT_MASTER_ADDRESS: str = "EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs"
+    FRAGMENT_USDT_RECIPIENTS: list[str] = Field(default_factory=list)
+    FRAGMENT_MAX_GAS_TON: float = Field(gt=0, le=1, default=0.25)
     # TON that always stays on the wallet to pay gas for USDT transfers / swaps
     WALLET_TON_GAS_RESERVE: float = Field(ge=0, default=3)
 
     # STON.fi (TON -> USDT swaps)
+    # Independently verified (major version, router, pTON wallet, USDT wallet).
+    STONFI_ROUTES: list[tuple[int, str, str, str]] = Field(default_factory=list)
+    STONFI_MAX_GAS_TON: float = Field(gt=0, le=1, default=0.5)
     STONFI_API_URL: str = "https://api.ston.fi"
     STONFI_SLIPPAGE_TOLERANCE: float = Field(gt=0, lt=1, default=0.01)
 
@@ -64,7 +69,7 @@ class Settings(BaseSettings):
 
     # Database
     POSTGRES_USER: str = "frag"
-    POSTGRES_PWD: str = "frag"
+    POSTGRES_PWD: str = Field(default="frag", repr=False)
     POSTGRES_DATABASE: str = "frag_dev"
     POSTGRES_HOST: str = "127.0.0.1"
     POSTGRES_PORT: int = 5432
@@ -73,11 +78,11 @@ class Settings(BaseSettings):
     DATABASE_COMMAND_TIMEOUT_SECONDS: float = 30.0
 
     # Telegram Bot
-    BOT_TOKEN: str = ""
+    BOT_TOKEN: str = Field(default="", repr=False)
     BOT_USERNAME: str = Field(default="frag_api_bot", pattern=r"^[A-Za-z0-9_]+$")
     SIGNUP_CAMPAIGNS: dict[str, dict[str, str]] = Field(default_factory=dict)
     BOT_WEBHOOK_PATH: str = "/bot/webhook"
-    BOT_WEBHOOK_SECRET_TOKEN: str | None = None
+    BOT_WEBHOOK_SECRET_TOKEN: str | None = Field(default=None, repr=False)
     TELEGRAM_LOG_SENDER: TelegramLogSender = (
         TelegramLogSender.logger
     )  # used for admin log sender aswell
@@ -85,7 +90,7 @@ class Settings(BaseSettings):
     ADMIN_TELEGRAM_LOGS_CHAT_ID: int | str = ""
 
     # LogTide
-    LOGTIDE_TOKEN: str | None = None
+    LOGTIDE_TOKEN: str | None = Field(default=None, repr=False)
 
     REDIS_HOST: str = "127.0.0.1"
     REDIS_PORT: int = 6379
@@ -93,7 +98,7 @@ class Settings(BaseSettings):
 
     AMQP_HOST: str = "127.0.0.1"
     AMQP_USER: str = "guest"
-    AMQP_PWD: str = "guest"
+    AMQP_PWD: str = Field(default="guest", repr=False)
     AMQP_PORT: int = 5672
 
     # Application behaviours

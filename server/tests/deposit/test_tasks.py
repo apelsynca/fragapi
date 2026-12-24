@@ -16,6 +16,7 @@ from src.models import Deposit
 from src.models.deposits import DepositStatus
 from src.models.users import User
 from src.postgres import AsyncSession
+from src.stonfi.settlement import Receipt
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.worker import FakeWalletManager
 from tests.stonfi.test_swap import get_simulation
@@ -92,6 +93,13 @@ def simulate_mock(mocker: MockerFixture) -> AsyncMock:
     )
 
 
+@pytest.fixture(autouse=True)
+def receipt_mock(mocker):
+    return mocker.patch(
+        "src.deposit.tasks.get_swap_receipt", return_value=Receipt("ab" * 32, 1_240_000)
+    )
+
+
 @pytest.fixture
 def admin_log_mock(mocker: MockerFixture) -> MagicMock:
     return mocker.patch("src.deposit.tasks.enqueue_new_deposit_admin_log_task")
@@ -108,7 +116,7 @@ async def convert(deposit: Deposit, session: AsyncSession, manager: FakeWalletMa
 
 @pytest.mark.asyncio
 @pytest.mark.usefixtures("balances_migrated")
-async def test_convert_ton_credits_guaranteed_usdt_and_swaps_once(
+async def test_convert_ton_credits_received_usdt_and_swaps_once(
     save_fixture: SaveFixture,
     session: AsyncSession,
     user: User,
@@ -127,8 +135,8 @@ async def test_convert_ton_credits_guaranteed_usdt_and_swaps_once(
     for _ in range(2):  # a redelivered job does nothing twice
         await convert(deposit, session, manager)
 
-    # min_ask 1234708 minus 0.045 TON of gas at the same rate
-    expected = from_usdt_units(1234708 - math.ceil(45_000_000 * 1234708 / 10**9))
+    # actual receipt minus 0.045 TON of gas at the same rate
+    expected = from_usdt_units(1_240_000 - math.ceil(45_000_000 * 1234708 / 10**9))
     assert deposit.status == DepositStatus.completed
     assert deposit.credited_amount == expected
     assert user.balance == Decimal(str(expected))
@@ -143,7 +151,7 @@ async def test_convert_ton_credits_guaranteed_usdt_and_swaps_once(
 
 @pytest.mark.asyncio
 @pytest.mark.usefixtures("balances_migrated")
-async def test_convert_ton_swap_failure_keeps_credit_and_retries_swap(
+async def test_convert_ton_unsigned_failure_retries_without_early_credit(
     save_fixture: SaveFixture,
     session: AsyncSession,
     user: User,
@@ -161,14 +169,15 @@ async def test_convert_ton_swap_failure_keeps_credit_and_retries_swap(
         await convert(deposit, session, manager)
 
     await session.refresh(deposit)
-    assert deposit.status == DepositStatus.completed
+    assert deposit.status == DepositStatus.converting
     assert deposit.swap_message_hash is None
-    credited = user.balance
+    assert user.balance == 0
+    admin_log_mock.assert_not_called()
 
     manager.wallet.build_external_message.side_effect = None
     await convert(deposit, session, manager)
 
-    assert user.balance == credited
+    assert user.balance > 0
     assert deposit.swap_message_hash == "fake-outgoing-hash"
     admin_log_mock.assert_called_once()
 
@@ -195,3 +204,76 @@ async def test_convert_ignores_usdt_deposits(
     assert user.balance == 0
     simulate_mock.assert_not_called()
     manager.wallet.client.send_message.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("balances_migrated")
+@pytest.mark.parametrize("failure", ["broadcast", "pending", "short"])
+async def test_signed_swap_never_resends_or_credits_unverified_funds(
+    save_fixture, session, user, simulate_mock, admin_log_mock, receipt_mock, failure
+):
+    deposit = Deposit(
+        user=user, amount=1, hash="signed", status=DepositStatus.converting
+    )
+    await save_fixture(deposit)
+    manager = FakeWalletManager()
+    if failure == "broadcast":
+        manager.wallet.client.send_message.side_effect = TimeoutError()
+    elif failure == "pending":
+        receipt_mock.side_effect = RuntimeError("Not indexed")
+    else:
+        receipt_mock.return_value = Receipt("cd" * 32, 1234707)
+    with pytest.raises(
+        (TimeoutError, RuntimeError), match="^$|Not indexed|signed minimum"
+    ):
+        await convert(deposit, session, manager)
+    await session.refresh(deposit)
+    assert deposit.status == DepositStatus.converting
+    assert deposit.swap_message_hash == "fake-outgoing-hash"
+    assert deposit.credited_amount is None
+    assert user.balance == 0
+    admin_log_mock.assert_not_called()
+    receipt_mock.side_effect = None
+    receipt_mock.return_value = Receipt("ab" * 32, 1240000)
+    await convert(deposit, session, manager)
+    assert deposit.status == DepositStatus.completed
+    assert user.balance == Decimal("1.184438")
+    assert deposit.swap_receipt_hash == "ab" * 32
+    assert deposit.swap_received_units == 1240000
+    admin_log_mock.assert_called_once()
+    simulate_mock.assert_awaited_once()
+    manager.wallet.client.send_message.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("balances_migrated")
+async def test_duplicate_worker_loses_claim_before_broadcast(
+    save_fixture, session, user, simulate_mock, admin_log_mock, receipt_mock
+):
+    from sqlalchemy import update
+
+    deposit = Deposit(user=user, amount=1, hash="race", status=DepositStatus.converting)
+    await save_fixture(deposit)
+    manager = FakeWalletManager()
+
+    async def won_elsewhere(offer):
+        quote = get_simulation(1)
+        await session.execute(
+            update(Deposit)
+            .where(Deposit.id == deposit.id)
+            .values(
+                swap_message_hash="winner",
+                swap_router=quote.router_address,
+                swap_usdt_wallet=quote.ask_jetton_wallet,
+                swap_min_units=1234708,
+                swap_fee_units=55562,
+            )
+        )
+        return quote
+
+    simulate_mock.side_effect = won_elsewhere
+    await convert(deposit, session, manager)
+    assert deposit.swap_message_hash == "winner"
+    assert receipt_mock.await_args.args[0] == "winner"
+    manager.wallet.client.send_message.assert_not_awaited()
+    admin_log_mock.assert_called_once()

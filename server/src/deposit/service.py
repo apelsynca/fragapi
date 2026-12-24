@@ -1,4 +1,5 @@
 import base64
+import math
 from collections.abc import Sequence
 from decimal import Decimal
 from secrets import token_urlsafe
@@ -162,6 +163,13 @@ class DepositService:
     ) -> Deposit:
         await balance_migration_service.ensure_migrated(session)
 
+        if not math.isfinite(amount) or amount <= 0:
+            raise BadRequest("Invalid deposit amount")
+        if currency == Currency.ton:
+            if not settings.STONFI_ROUTES:
+                raise FragError("TON conversions unavailable", status_code=503)
+            if Decimal(str(amount)) != to_amount(to_nano(amount)):
+                raise BadRequest("TON deposits support at most nine decimals")
         min_amount = (
             settings.MIN_TON_DEPOSIT_AMOUNT
             if currency == Currency.ton
@@ -258,10 +266,10 @@ class DepositService:
             raise ResourceNotFound("Deposit not found")
 
         if deposit.status in (DepositStatus.completed, DepositStatus.converting):
-            raise FragError("Status is wrong")
+            raise BadRequest("Status is wrong")
 
         if deposit.ton_transaction is not None:
-            raise FragError("Deposit already has transaction")
+            raise BadRequest("Deposit already has transaction")
 
         if deposit.currency != currency:
             raise BadRequest(

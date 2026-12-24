@@ -1,3 +1,5 @@
+from secrets import compare_digest
+
 import structlog
 from aiogram import Bot
 from aiogram.types import Update
@@ -23,15 +25,21 @@ async def telegram_bot_webhook(
     session: AsyncSession = Depends(get_db_session),
     redis: Redis = Depends(get_redis),
 ) -> Response:
+    expected = settings.BOT_WEBHOOK_SECRET_TOKEN
+    headers = request.headers.getlist("X-Telegram-Bot-Api-Secret-Token")
+    if (
+        not expected
+        or not expected.strip()
+        or len(headers) != 1
+        or not compare_digest(headers[0].encode(), expected.encode())
+    ):
+        log.warning("telegram bot webhook wrong secret token")
+        raise Forbidden()
+
     try:
         bot: Bot = request.state.bot
     except AttributeError:
         raise RuntimeError("Bot not in state, fixit")
-
-    telegram_secret = request.headers.get("X-Telegram-Bot-Api-Secret-Token")
-    if telegram_secret != settings.BOT_WEBHOOK_SECRET_TOKEN:
-        log.warning("telegram bot webhook wrong secret token")
-        raise Forbidden()
 
     update = Update.model_validate(await request.json(), context={"bot": bot})
     await dispatcher.feed_update(bot=bot, update=update, session=session, redis=redis)

@@ -5,7 +5,7 @@ from fastapi import Depends, Request
 
 from src.auth.middlewares import get_bearer_token
 from src.config import settings
-from src.exceptions import FragError, Unauthorized
+from src.exceptions import FragError, FragRequestValidationError, Unauthorized
 from src.logging import Logger
 from src.openapi import APITag
 from src.postgres import AsyncSession, get_db_session
@@ -44,10 +44,15 @@ async def tonapi_webhook(
 
     if message.event_type == "account_tx":
         try:
-            await tonapi_service.process_webhook_acc_tx(
-                session=session, webhook_message=message
-            )
+            # Roll back the incoming transaction as well as the balance on
+            # failure. Never acknowledge temporary failures as successful.
+            async with session.begin_nested():
+                await tonapi_service.process_webhook_acc_tx(
+                    session=session, webhook_message=message
+                )
+        except FragRequestValidationError:
+            log.warning("TonAPI ignored invalid transaction", tx_hash=message.tx_hash)
         except FragError as exc:
-            log.warning("TonAPI webhook internal error", error=str(exc))
-        except Exception:
-            log.exception("TonAPI webhook unknown error")
+            if exc.status_code >= 500:
+                raise
+            log.warning("TonAPI webhook ignored", error=str(exc))

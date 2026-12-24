@@ -105,4 +105,88 @@ a UUID `idempotency_key`. The caller owns commit/rollback. Reuse the same key
 on retries. Only release funds backed by available reserves. A restoration is
 an internal transfer, not a deposit, a purchase or an on-chain transfer.
 The backoffice also passes `expected_balances=(available, owed)` to reject
-stale confirmations under the user row lock. Client visibility is a separate phase.
+stale confirmations under the user row lock. The dashboard and bot show outstanding amounts separately from spendable funds.
+
+## Payment rollout gates
+
+**Keep public traffic off until these checks pass.** Run commands from `server/`.
+The migration is not an incident response or a maintenance switch. USDT deposit
+requests can work after cutover even if purchases and TON deposits are disabled.
+
+1. Rebuild compromised hosts from trusted artifacts. Revoke exposed signing keys,
+   sessions, API tokens and provider credentials. Use a fresh, isolated, limited
+   hot wallet if the old seed could have been exposed. Both API (Fragment proof)
+   and workers currently require signing material; restrict access to both and
+   keep reserves outside the hot wallet. Protect the broker, Redis and database;
+   don't flush wallet sequence reservations. Rotate backoffice credentials and
+   restart **all** instances to invalidate sessions. Limit admin ingress.
+2. Rehearse on an isolated, sanitized production copy without outbound wallets,
+   webhooks or queues. Check every account, the exact approved rate, backup
+   restore and totals. Apply `uv run alembic upgrade head` before deploying these
+   workers. Do not mix the old quote-crediting worker with the new one.
+3. Set secrets through the deployment secret manager. Verify `FRAG_TON_ADDRESS`
+   matches the configured wallet and independently verify `FRAG_USDT_MASTER_ADDRESS`
+   for the target network. Restart all services after changes. Set distinct high
+   entropy `FRAG_BOT_WEBHOOK_SECRET_TOKEN` (required at startup) and
+   `FRAG_TONAPI_WEBHOOK_SECRET_TOKEN` (Bearer token at `/v1/tonapi/webhook`).
+   Update provider subscriptions to the new wallet. Verify denied/accepted
+   deliveries, retries on 503, and missed events during rotation. Reconcile all
+   transfers to obsolete addresses separately.
+4. Configure the following JSON arrays consistently on API and workers. Defaults
+   are empty. **Never copy destinations from an unverified quote or test fixture.**
+   Verify each address using independent provider records and on-chain ownership.
+   - `FRAG_FRAGMENT_USDT_RECIPIENTS`: approved Fragment receiving owner addresses
+     (strings, not your jetton wallet). Empty blocks purchases. Check actual
+     response destinations and forward amounts against the policy in
+     `src/transaction/utils.py`. `FRAG_FRAGMENT_MAX_GAS_TON` defaults to 0.25 per message.
+   - `FRAG_STONFI_ROUTES`: each entry is `[majorVersion, routerAddress,
+     offerJettonWallet, askJettonWallet]` (integer 1 or 2, then three strings).
+     Confirm the pTON target and router's USDT wallet together. Empty disables new
+     TON deposit requests and blocks signing swaps, **not** USDT deposits or
+     settlement lookups. A returned route outside the approved set leaves funds
+     `converting`. Check gas (`FRAG_STONFI_MAX_GAS_TON`, default 0.5), market
+     prices independently, and slippage. A quote is not a trusted price oracle.
+5. Before enabling customers, use an authorized, capped canary account to verify
+   USDT notification, TON conversion, the actual trace and gas, receipt amounts,
+   purchase fulfillment and balances. Check English/Russian clients. Verify the
+   retry scheduler is running. Publish API docs against the updated OpenAPI schema.
+   Halt on a mismatch. Do not use real user money for canaries.
+
+### Reconcile before releasing funds
+
+Pause writers and reconcile the wallet at the same cutoff. Deduct all unrelated
+commitments, in-flight payments, refunds, unmatched deposits and a safety margin
+from confirmed funds. Use **only** the remaining figures, not the gross balance:
+
+```sh
+uv run python -m scripts.check_reserves \
+  --free-usdt "$FREE_USDT" --free-ton "$FREE_TON" --restore-usdt "$PROPOSED_USDT"
+```
+
+This runs a read-only repeatable-read snapshot. Omit `--restore-usdt` to check
+current spendable balances. A nonzero exit blocks release. It checks recorded
+liabilities, unresolved USDT purchase hashes, pending conversions, older TON
+credits lacking receipts, and `FRAG_WALLET_TON_GAS_RESERVE` (default 3 TON).
+It does **not** query the chain, prove fulfillment, lock funds, or enforce coverage
+in backoffice. A chain hash alone is not proof every item in a batch succeeded.
+Check pending/expired requests and legacy transactions against chain records.
+Repeat after each restoration; serialize operators to avoid overcommitting reserves.
+
+```sql
+SELECT id, user_id, status, amount, credited_amount, swap_message_hash,
+       swap_receipt_hash, swap_min_units, swap_fee_units, swap_received_units
+FROM deposits WHERE currency = 'ton' AND
+ (status = 'converting' OR (credited_amount IS NOT NULL AND swap_receipt_hash IS NULL));
+```
+
+The conversion worker saves approved terms and a unique signed hash **before**
+broadcast. A retry of a signed conversion only looks up the original message.
+Credit requires a matching non-emulated trace and one successful router USDT
+transfer into our jetton wallet. Net credit is actual received micro-USDT less
+the stored estimated gas charge, not the quote. Alert on stalled conversions,
+unmatched transfers, webhook failures, wallet sequence stalls and reserve drift.
+For missing, reverted or ambiguous sends, stop and reconcile manually against
+independent wallet and provider history. **Never clear a hash, replay a signed
+send, or credit a second time.** Historical completed credits without receipts
+are not automatically swapped or credited again; require a separately reviewed
+reconciliation before reopening. Preserve incident and reconciliation evidence.

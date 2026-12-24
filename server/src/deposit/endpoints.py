@@ -29,6 +29,7 @@ router = APIRouter(
 @router.get("/options", tags=[APITag.private])
 async def deposit_options(auth_subject: AuthorizeWebUser) -> DepositOptions:
     return DepositOptions(
+        ton_enabled=bool(settings.STONFI_ROUTES),
         min_usdt=settings.MIN_USDT_DEPOSIT_AMOUNT,
         min_ton=settings.MIN_TON_DEPOSIT_AMOUNT,
         usdt_gas_ton=float(to_amount(USDT_DEPOSIT_TON_AMOUNT)),
@@ -49,13 +50,15 @@ async def request_usdt_tonconnect(
 
 @router.post(
     "/ton",
-    summary="Deposit request ton",
-    description="Request a new ton deposit, it is credited to the balance as USDT",
+    summary="Request a TON deposit",
+    description="Send the exact TON amount and payload once. Credit is in USDT after verified swap settlement, less estimated gas.",
     responses=error_responses(400),
 )
 async def request_ton_deposit(
     auth_subject: auth.DepositRequest,
-    amount: float = Query(..., description="Amount in TON"),
+    amount: float = Query(
+        ..., description="Amount in TON (up to 9 decimals)", gt=0, allow_inf_nan=False
+    ),
     session: AsyncSession = Depends(get_db_session),
 ) -> DepositTonRequestMessage:
     return await deposit_service.create_ton(
@@ -65,16 +68,18 @@ async def request_ton_deposit(
 
 @router.post(
     "/ton/memo",
-    summary="Deposit request ton via memo",
+    summary="Request a TON deposit with memo",
     responses=error_responses(400),
     description=(
-        "Request a new ton deposit, "
-        "but with memo (plain text) instead of base64 payload"
+        "Send the exact TON amount once with the returned plain-text memo. "
+        "Credit is in USDT after verified swap settlement, less estimated gas."
     ),
 )
 async def request_ton_deposit_via_memo(
     auth_subject: auth.DepositRequest,
-    amount: float = Query(..., description="Amount in TON"),
+    amount: float = Query(
+        ..., description="Amount in TON (up to 9 decimals)", gt=0, allow_inf_nan=False
+    ),
     session: AsyncSession = Depends(get_db_session),
 ) -> DepositTonMemoResponse:
     return await deposit_service.create_ton_memo(
@@ -84,15 +89,21 @@ async def request_ton_deposit_via_memo(
 
 @router.post(
     "/usdt",
+    summary="Request a USDT deposit",
     responses=error_responses(400),
     description=(
-        "Request a new USDT deposit. "
-        "Send the returned jetton transfer to your own USDT jetton wallet"
+        "USDT on TON only. "
+        "Send the returned payload once to your own USDT jetton wallet for jettonMasterAddress with tonAmount nanoTON for gas. Do not send TON directly to destination."
     ),
 )
 async def request_usdt_deposit(
     auth_subject: auth.DepositRequest,
-    amount: float = Query(..., description="Amount in USDT"),
+    amount: float = Query(
+        ...,
+        description="Amount in USDT (truncated to 6 decimals)",
+        gt=0,
+        allow_inf_nan=False,
+    ),
     session: AsyncSession = Depends(get_db_session),
 ) -> DepositUsdtRequestMessage:
     return await deposit_service.create_usdt(
@@ -102,12 +113,18 @@ async def request_usdt_deposit(
 
 @router.post(
     "/usdt/memo",
+    summary="Request a USDT deposit with memo",
     responses=error_responses(400),
-    description="Request a new USDT deposit, with memo (plain text) to transfer with",
+    description="Send the exact returned amount of USDT on TON once with the returned memo and a nonzero forward TON amount for notification. Verify jettonMasterAddress.",
 )
 async def request_usdt_deposit_via_memo(
     auth_subject: auth.DepositRequest,
-    amount: float = Query(..., description="Amount in USDT"),
+    amount: float = Query(
+        ...,
+        description="Amount in USDT (truncated to 6 decimals)",
+        gt=0,
+        allow_inf_nan=False,
+    ),
     session: AsyncSession = Depends(get_db_session),
 ) -> DepositUsdtMemoResponse:
     return await deposit_service.create_usdt_memo(
@@ -115,7 +132,11 @@ async def request_usdt_deposit_via_memo(
     )
 
 
-@router.get("/", summary="Deposits list", description="List deposits")
+@router.get(
+    "/",
+    summary="Deposits list",
+    description="List deposits. Amount is in the original currency. A converting TON deposit is not spendable. creditedAmount is USDT credited after fees; null before settlement or for legacy TON credits.",
+)
 async def list_deposits(
     auth_subject: AuthorizeWebUser,
     pagination: PaginationParamsQuery,

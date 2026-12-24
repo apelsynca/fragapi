@@ -63,6 +63,8 @@ async def process_purchases(
     send_gate: WalletSendGate,
 ) -> None:
     """Sends all the purchases in one wallet message. Safe to rerun, never twice."""
+    if not transaction_ids or len(set(transaction_ids)) != len(transaction_ids):
+        raise BadRequest("Expected distinct purchase IDs")
     for tc_transaction in tc_transactions:
         validate_tc_transaction(tc_transaction=tc_transaction)
     transactions = [
@@ -123,6 +125,13 @@ async def _load_purchase(
         dest=Address(tc_msg.address), body=tc_msg.get_payload_cell()
     )
 
+    # The normalized message hash covers the body and destination, not TON gas.
+    if (
+        transaction.currency != Currency.usdt
+        or tc_msg.amount != transaction.ton_transaction.nano_amount
+        or tc_msg.amount <= 0
+    ):
+        raise BadRequest("Purchase currency or gas does not match the recorded payment")
     if transaction.ton_transaction.message_hash != built_ext_msg.normalized_hash:
         log.warning(
             "transaction.process different transaction message hash and ext_msg hash"
@@ -209,13 +218,7 @@ async def _broadcast_transaction(
     transactions: list[Transaction],
     wallet: WalletV5R1,
     ext_msg: ExternalMessage,
-    send_gate: WalletSendGate,
 ) -> None:
-    for transaction in transactions:
-        transaction.outgoing_message_hash = ext_msg.normalized_hash
-    # Commit the exact outgoing identifier BEFORE any network submission.
-    await session.commit()
-    await send_gate.assert_owned()
     await wallet.client.send_message(ext_msg.as_hex)
     sent_at = utc_now()
     for transaction in transactions:
@@ -224,22 +227,6 @@ async def _broadcast_transaction(
     for transaction in transactions:
         transaction.ton_transaction.hash = ext_msg.normalized_hash
     await session.commit()
-
-
-async def _cleanup_on_failure(
-    session: AsyncSession,
-    transactions: list[Transaction],
-    send_gate: WalletSendGate,
-    reserved_seqno: int | None,
-) -> None:
-    await session.rollback()
-    # Release reservation if we know we reserved but didn't broadcast
-    if reserved_seqno is not None and not transactions[0].sent_at:
-        try:
-            await send_gate.release_seqno_if_owned(reserved_seqno)
-        except Exception:
-            log.exception("transaction.process.cleanup_failed")
-    log.exception("transaction.process.send_failed")
 
 
 async def _send_purchase(
@@ -274,12 +261,23 @@ async def _send_purchase(
                 return False
 
             await send_gate.reserve_seqno(seqno)
-            reserved_seqno = seqno  # Track successful reservation
-            await _broadcast_transaction(
-                session, transactions, wallet, ext_msg, send_gate
-            )
+            reserved_seqno = seqno
+            for transaction in transactions:
+                transaction.outgoing_message_hash = ext_msg.normalized_hash
+            await session.commit()
+            await send_gate.assert_owned()
+            # After this point a timeout is ambiguous. Do not clear the fence:
+            # a higher chain seqno or manual reconciliation is required.
+            reserved_seqno = None
+            await _broadcast_transaction(session, transactions, wallet, ext_msg)
         except BaseException:
-            await _cleanup_on_failure(session, transactions, send_gate, reserved_seqno)
+            await session.rollback()
+            if reserved_seqno is not None:
+                try:
+                    await send_gate.release_seqno_if_owned(reserved_seqno)
+                except Exception:
+                    log.exception("transaction.process.cleanup_failed")
+            log.exception("transaction.process.send_failed")
             # Taskiq retries reload the committed hash. A possibly submitted
             # payment is reconciled on retry, never rebuilt or broadcast twice.
             raise

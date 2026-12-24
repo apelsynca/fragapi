@@ -8,6 +8,7 @@ import { depositAmount } from '#/lib/money'
 
 interface DepositOptions {
   minUsdt: number
+  tonEnabled: boolean
   minTon: number
   usdtGasTon: number
 }

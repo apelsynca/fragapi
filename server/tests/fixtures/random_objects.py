@@ -91,6 +91,7 @@ def create_tonapi_transaction_mock(
         raise RuntimeError("Somethin weird with comment and in_msg")
 
     in_msg = MagicMock(spec=TonAPIMessage)
+    in_msg.bounced = False
     in_msg.msg_type = in_msg_type
     in_msg.value = value
     in_msg.destination = None
@@ -127,6 +128,7 @@ def create_tonapi_transaction_mock(
     tonapi_tx_mock.in_msg = in_msg
     tonapi_tx_mock.hash = hash
     tonapi_tx_mock.lt = 1
+    tonapi_tx_mock.aborted = False
     tonapi_tx_mock.success = success
 
     tonapi_tx_mock.out_msgs = out_msgs if out_msgs is not None else []

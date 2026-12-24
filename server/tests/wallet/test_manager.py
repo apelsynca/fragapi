@@ -4,7 +4,9 @@ import pytest
 from ton_core import Address, to_nano
 from tonutils.contracts import WalletV5R1
 
+from src.config import settings
 from src.wallet.manager import WalletManager, WalletManagerError
+from src.wallet.ton import create_wallet
 
 pytestmark = pytest.mark.asyncio
 
@@ -72,3 +74,22 @@ async def test_usdt_transfer_wallet_raises_for_foreign_jetton_wallet(
             ton_amount=1,
             usdt_units=1,
         )
+
+
+async def test_swap_cannot_spend_ton_reserve(wallet_mock, monkeypatch):
+    monkeypatch.setattr(settings, "WALLET_TON_GAS_RESERVE", 3)
+    manager = WalletManager(wallet_mock)
+    wallet_mock.balance = to_nano(4)
+    with pytest.raises(WalletManagerError):
+        await manager.get_wallet_for_amount(to_nano(1) + 1)
+    assert await manager.get_wallet_for_amount(to_nano(1)) is wallet_mock
+
+
+async def test_reject_wrong_signer(wallet_mock, mocker, monkeypatch):
+    monkeypatch.setattr(settings, "TON_ADDRESS", "0:" + "ab" * 32)
+    mocker.patch.object(WalletV5R1, "from_mnemonic", return_value=(wallet_mock,))
+    wallet_mock.address = Address("0:" + "cd" * 32)
+    with pytest.raises(ValueError, match="Signing wallet"):
+        create_wallet()
+    wallet_mock.address = Address(settings.TON_ADDRESS)
+    assert create_wallet() is wallet_mock
