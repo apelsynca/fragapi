@@ -1,5 +1,5 @@
 import json
-from base64 import b64encode
+from base64 import b64decode, b64encode
 from datetime import datetime
 from hashlib import sha256
 from time import time
@@ -30,7 +30,8 @@ class TonConnectMessage(BaseModel):
             raise ValueError("TonConnectMessage has no payload.")
 
         padded_payload = self.payload + "=" * (-len(self.payload) % 4)
-        return Cell.one_from_boc(padded_payload)
+        raw = b64decode(padded_payload, altchars=b"-_", validate=True)
+        return Cell.one_from_boc(raw)
 
 
 class TonConnectTransaction(BaseModel):
