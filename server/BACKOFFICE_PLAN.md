@@ -19,7 +19,7 @@ FRAG_BACKOFFICE_USERNAME=operator
 FRAG_BACKOFFICE_PASSWORD_HASH='paste the complete generated hash here'
 ```
 
-Keep the single quotes in `.env` to preserve the dollar signs. When using a secrets manager, store the raw hash without quotes. Restart the API and visit `/backoffice/` on its host. No migration or asset build is needed. Production and sandbox require HTTPS. Behind a reverse proxy, trust forwarded client IPs only from the actual proxy. Login allows five attempts per IP and 30 overall per minute (Redis 7+).
+Keep the single quotes in `.env` to preserve the dollar signs. When using a secrets manager, store the raw hash without quotes. Restart the API and visit `/backoffice/` on its host. No separate asset build is needed. The same admin can now restore spendable funds after the [balance recovery migration](BALANCE_RECOVERY.md#restore-an-account-from-backoffice). Production and sandbox require HTTPS. Behind a reverse proxy, trust forwarded client IPs only from the actual proxy. Login allows five attempts per IP and 30 overall per minute (Redis 7+).
 
 Changing either credential and restarting all API instances invalidates prior sessions. Remove both variables and restart to disable the mount. A partial configuration or invalid hash stops startup.
 

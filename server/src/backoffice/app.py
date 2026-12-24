@@ -1,16 +1,14 @@
 import secrets
-from pathlib import Path
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, FastAPI, Form, Query, Request, Response
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
-from fastapi.templating import Jinja2Templates
 from redis.exceptions import RedisError
 from starlette.middleware.base import RequestResponseEndpoint
 
-from src.backoffice import auth
+from src.backoffice import auth, recovery
 from src.backoffice.stats import (
     PAGE_SIZE,
     Ranking,
@@ -18,11 +16,11 @@ from src.backoffice.stats import (
     get_snapshot,
     rank_users,
 )
+from src.backoffice.views import ROOT, templates
 from src.postgres import AsyncSession, get_db_session
 
-ROOT = Path(__file__).parent
-templates = Jinja2Templates(directory=ROOT / "templates")
 protected = APIRouter(dependencies=[Depends(auth.require_admin)])
+protected.include_router(recovery.router)
 
 
 def redirect(request: Request, route: str) -> RedirectResponse:

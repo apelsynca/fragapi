@@ -47,7 +47,7 @@ async def get_snapshot(session: AsyncSession) -> Snapshot:
     end = start + timedelta(days=1)
 
     migration = await balance_migration.get(session)
-    rate = migration.rate if migration else None
+    rate = float(migration.rate) if migration else None
 
     # Match the daily report: all created purchases, but only completed deposits.
     async def totals(model: type[Transaction] | type[Deposit]) -> tuple[float, float]:

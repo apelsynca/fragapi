@@ -1,0 +1,75 @@
+{% extends 'base.html' %}
+{% block title %}Recovery · {{ user.id }}{% endblock %}
+{% block content %}
+  <div class="overview-heading">
+    <h1>{{ user.full_name }} {% if user.username %}<small>@{{ user.username }}</small>{% endif %} <small>ID {{ user.id }}</small></h1>
+    <a href="{{ url_for('backoffice:recovery').path }}">Back to recovery</a>
+  </div>
+  <section class="panel recovery-note">
+    {% if confirmed %}<p role="status">Recorded: {{ confirmed.amount|usdt }} USDT restored · Receipt {{ confirmed.id }}</p>{% endif %}
+    {% if error %}<p role="alert">{{ error.message }}</p>{% endif %}
+    <h2>{% if preview %}Review restoration{% elif user.owed_balance %}Restore balance{% else %}Fully restored{% endif %}</h2>
+    <dl class="transfer">
+      <div><dt>Available (USDT)</dt><dd>{{ user.balance|usdt }}{% if preview %} → {{ preview.balance|usdt }}{% endif %}</dd></div>
+      <div><dt>Owed (USDT)</dt><dd class="owed">{{ user.owed_balance|usdt }}{% if preview %} → {{ preview.owed|usdt }}{% endif %}</dd></div>
+    </dl>
+    {% if preview %}
+      <p class="warning">{{ preview.amount|usdt }} USDT will be immediately spendable by user {{ user.id }}. Confirm only if reserves cover it. This does not send an on-chain transfer.</p>
+      <form class="controls" method="post" action="{{ url_for('backoffice:confirm_restore', user_id=user.id).path }}">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="hidden" name="key" value="{{ preview.key }}">
+        <button class="primary">Confirm restoration · {{ preview.amount|usdt }} USDT</button>
+        <a href="{{ url_for('backoffice:recovery_user', user_id=user.id).path }}">Cancel</a>
+      </form>
+      <p>Preview expires in 10 minutes. Changes to either balance require a new preview.</p>
+    {% elif user.owed_balance %}
+      <form method="post" action="{{ url_for('backoffice:preview_restore', user_id=user.id).path }}">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <label for="amount">Amount to restore (USDT)</label>
+        <div class="controls">
+          <input id="amount" name="amount" inputmode="decimal" maxlength="25" autocomplete="off" placeholder="0.000000" required>
+          <button class="primary">Preview restoration</button>
+        </div>
+        <div class="controls">
+          <small>Or preview</small>
+          {% for percent in [25, 50, 75, 100] %}
+            <button name="percent" value="{{ percent }}" formnovalidate>{{ 'Full' if percent == 100 else percent ~ '%' }}</button>
+          {% endfor %}
+        </div>
+      </form>
+      <p>Nothing moves until you confirm. Percentages round down to the nearest 0.000001 USDT.</p>
+    {% endif %}
+  </section>
+  <section class="ranking" id="history" aria-labelledby="history-title">
+    <div class="ranking-header">
+      <h2 id="history-title">Restoration history</h2>
+      <p>All amounts in USDT</p>
+    </div>
+    <div class="panel table-wrap">
+      <table aria-labelledby="history-title">
+        <thead><tr><th>Time (UTC)</th><th>Operator</th><th>Restored</th><th>Available before → after</th><th>Owed before → after</th><th>Receipt</th></tr></thead>
+        <tbody>
+          {% for entry in history %}
+            <tr>
+              <td>{{ entry.created_at.strftime('%Y-%m-%d %H:%M:%S') }}</td>
+              <td>{{ entry.restored_by }}</td><td>{{ entry.amount|usdt }}</td>
+              <td>{{ entry.balance_before|usdt }} → {{ entry.balance_after|usdt }}</td>
+              <td>{{ entry.owed_before|usdt }} → {{ entry.owed_after|usdt }}</td>
+              <td><small>{{ entry.id }}</small></td>
+            </tr>
+          {% else %}
+            <tr><td colspan="6">No restorations on this page.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if page > 1 or has_next %}
+      <nav class="pagination" aria-label="History pages">
+        {% set account = url_for('backoffice:recovery_user', user_id=user.id).path %}
+        {% if page > 1 %}<a href="{{ account }}?page={{ page - 1 }}#history">Previous</a>{% endif %}
+        Page {{ page }}
+        {% if has_next %}<a href="{{ account }}?page={{ page + 1 }}#history">Next</a>{% endif %}
+      </nav>
+    {% endif %}
+  </section>
+{% endblock %}

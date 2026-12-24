@@ -134,3 +134,35 @@ td[colspan] { text-align: center; padding: 32px; }
   .series { gap: 16px; justify-content: space-between; }
   .series strong { font-size: 16px; }
 }
+
+/* Recovery and shared admin navigation */
+.admin-nav, .controls, .progress, .transfer { display: flex; align-items: center; gap: 16px; }
+.admin-nav a, .overview-heading a, .controls a, .ranking a.action, .ranking .controls a { color: var(--accent); text-decoration: none; }
+.admin-nav a { color: var(--secondary); }
+.admin-nav a[aria-current] { color: var(--text); font-weight: 500; }
+.admin-nav a:hover, .overview-heading a:hover, .controls a:hover, .ranking a.action:hover { text-decoration: underline; }
+.owed, .warning { color: #f4c270; }
+.progress { margin-top: 16px; color: var(--secondary); white-space: nowrap; }
+.progress progress { flex: 1; min-width: 0; accent-color: var(--accent); }
+#accounts th:first-child, #history :is(th,td):first-child:not([colspan]) { text-align: left; }
+#accounts tbody th { white-space: normal; min-width: 180px; overflow-wrap: anywhere; }
+#accounts nav, .controls, .transfer { flex-wrap: wrap; }
+.controls { gap: 8px; }
+.controls input { max-width: 100%; background: var(--canvas); }
+.controls input[type=search] { width: 225px; }
+.primary { background: var(--accent); color: var(--canvas); font-weight: 500; height: auto; min-height: 36px; }
+.primary:hover { background: #a7d2ff; }
+.recovery-note { padding: 24px; overflow-wrap: anywhere; }
+.recovery-note p, .recovery-note .controls { margin-top: 12px; }
+.recovery-note [role] { margin: 0 0 16px; }
+.recovery-note [role=status] { color: #7edbb2; }
+.transfer { align-items: baseline; margin-top: 20px; column-gap: 48px; }
+.recovery-note form { margin-top: 24px; }
+.overview-heading h1 { overflow-wrap: anywhere; }
+@media (max-width: 680px) {
+  header .wrap { height: auto; padding-block: 12px; flex-wrap: wrap; }
+  .admin-nav { width: 100%; justify-content: space-between; gap: 4px; font-size: 13px; }
+  .admin-nav button { padding: 0 8px; }
+  .recovery-metrics { grid-template-columns: minmax(0, 1fr); }
+  .recovery-note { padding: 16px; }
+}

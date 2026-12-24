@@ -3,6 +3,7 @@ import re
 from collections.abc import AsyncIterator
 from contextlib import nullcontext
 from datetime import timedelta
+from decimal import Decimal
 from unittest.mock import AsyncMock
 
 import httpx
@@ -13,13 +14,15 @@ from fakeredis import FakeAsyncRedis
 from fastapi import Request
 from freezegun import freeze_time
 from redis.exceptions import ConnectionError
+from sqlalchemy import select
 
 from src.app import create_app
 from src.backoffice.auth import COOKIE
+from src.balance_recovery.service import apply_recovery
 from src.config import Environment, settings
 from src.enums import Currency
 from src.kit.utils import utc_now
-from src.models import Deposit, User
+from src.models import BalanceRestoration, Deposit, User
 from src.models.deposits import DepositStatus
 from src.postgres import AsyncSession
 from tests.fixtures.database import SaveFixture
@@ -41,6 +44,8 @@ def store() -> FakeAsyncRedis:
 async def office(
     monkeypatch: pytest.MonkeyPatch, session: AsyncSession, store: FakeAsyncRedis
 ) -> AsyncIterator[httpx.AsyncClient]:
+    # An expected HTTP error rolls back its request, not the outer test data.
+    session.sync_session.join_transaction_mode = "create_savepoint"
     monkeypatch.setattr(settings, "BACKOFFICE_USERNAME", "operator")
     monkeypatch.setattr(settings, "BACKOFFICE_PASSWORD_HASH", PASSWORD_HASH)
     app = create_app()
@@ -378,3 +383,232 @@ async def test_dashboard_uses_usdt_after_migration(
     assert "All-time deposits</dt><dd>12.50 <small>USDT" in page.text
     assert "<strong>6.00</strong>" in page.text
     assert chart_days(page)[-1]["deposits"] == 12.5
+
+
+RECOVERY = BASE + "recovery"
+ALICE = RECOVERY + "/101"
+
+
+@pytest_asyncio.fixture
+async def recovery_office(office, session):
+    session.add_all(
+        [
+            User(
+                id=101,
+                first_name="Alice",
+                username="alice_1",
+                balance=Decimal("8.000001"),
+            ),
+            User(id=102, first_name="Bob", username="alice21", balance=Decimal(2)),
+            User(id=103, first_name="Zero balance"),
+        ]
+    )
+    await session.flush()
+    await apply_recovery(
+        session,
+        rate=Decimal(1),
+        verified={101: Decimal("8.000001"), 102: Decimal(2), 103: Decimal(0)},
+        expected_owed=Decimal("10.000001"),
+    )
+    await sign_in(office)
+    return office
+
+
+def confirmation(page):
+    assert page.status_code == 200
+    match = re.search('name="key" value="([^"]+)"', page.text)
+    assert match
+    return {"csrf": csrf(page), "key": match[1]}
+
+
+@pytest.mark.asyncio
+async def test_recovery_access_and_inactive_state(office):
+    for path in (RECOVERY, ALICE):
+        assert (await office.get(path)).headers["location"] == LOGIN
+    for action in ("preview", "confirm"):
+        assert (await office.post(f"{ALICE}/{action}")).headers["location"] == LOGIN
+    await sign_in(office)
+    assert f'href="{RECOVERY}"' in (await office.get(BASE)).text
+    page = await office.get(RECOVERY)
+    assert "Recovery is not active" in page.text
+    assert "script-src 'none'" in page.headers["content-security-policy"]
+    assert (await office.get(ALICE)).status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_recovery_search_and_pagination(recovery_office, monkeypatch):
+    office = recovery_office
+    page = await office.get(RECOVERY)
+    assert "10.000001" in page.text
+    assert page.text.index("Alice") < page.text.index("Bob")
+    assert "Zero balance" not in page.text
+    assert (await office.get(RECOVERY + "/103")).status_code == 404
+    username = await office.get(RECOVERY, params={"q": "@ALICE_"})
+    assert "Alice" in username.text
+    assert "Bob" not in username.text
+    by_id = await office.get(RECOVERY, params={"q": "102"})
+    assert "Bob" in by_id.text
+    assert "Alice" not in by_id.text
+    assert "No matching accounts" in (await office.get(RECOVERY + "?q=%25")).text
+    monkeypatch.setattr("src.backoffice.recovery.PAGE_SIZE", 1)
+    first = await office.get(RECOVERY + "?q=alice&status=all")
+    assert "Alice" in first.text
+    assert "Bob" not in first.text
+    assert "?status=all&amp;q=alice&amp;page=2#accounts" in first.text
+    second = await office.get(RECOVERY + "?q=alice&status=all&page=2")
+    assert "Bob" in second.text
+    assert "Alice" not in second.text
+    assert "Next" not in second.text
+
+
+@pytest.mark.asyncio
+async def test_recovery_preview_confirm_replay_and_full(
+    recovery_office, session, monkeypatch
+):
+    office = recovery_office
+    alice = await session.get(User, 101)
+    alice.balance = Decimal("0.000000012345")
+    await session.flush()
+    page = await office.get(ALICE)
+    token = csrf(page)
+    assert "0.000000012345" in page.text
+    preview = await office.post(
+        ALICE + "/preview", data={"csrf": token, "percent": "25"}
+    )
+    assert "0.000000012345 → 2.000000012345" in preview.text
+    assert "8.000001 → 6.000001" in preview.text
+    assert await session.scalar(select(BalanceRestoration)) is None
+    assert alice.owed_balance == Decimal("8.000001")
+    form = confirmation(preview)
+    result = await office.post(
+        ALICE + "/confirm", data={**form, "amount": "8", "restored_by": "other"}
+    )
+    assert result.status_code == 303
+    receipt = result.headers["location"]
+    assert receipt.startswith(ALICE + "?receipt=")
+    replay = await office.post(ALICE + "/confirm", data=form)
+    assert replay.headers["location"] == receipt
+    entry = (await session.scalars(select(BalanceRestoration))).one()
+    assert entry.amount == 2
+    assert entry.restored_by == "operator"
+    assert alice.balance == Decimal("2.000000012345")
+    assert alice.owed_balance == Decimal("6.000001")
+    page = await office.get(receipt)
+    assert f"Recorded: 2.00 USDT restored · Receipt {entry.id}" in page.text
+    assert "operator" in page.text
+    partial = await office.get(RECOVERY + "?status=partial")
+    assert "Alice" in partial.text
+    assert "Bob" not in partial.text
+    assert "19.99% restored" in partial.text
+    assert "8.000001" in partial.text
+    assert "Alice" not in (await office.get(RECOVERY + "?status=restored")).text
+    full = await office.post(ALICE + "/preview", data={"csrf": token, "percent": "100"})
+    assert "6.000001 → 0.00" in full.text
+    done = await office.post(
+        ALICE + "/confirm", data=confirmation(full), follow_redirects=True
+    )
+    assert "Fully restored" in done.text
+    assert "Preview restoration" not in done.text
+    assert alice.owed_balance == 0
+    assert alice.balance == Decimal("8.000001012345")
+    assert "Alice" not in (await office.get(RECOVERY)).text
+    assert "Alice" in (await office.get(RECOVERY + "?status=restored")).text
+    monkeypatch.setattr("src.backoffice.recovery.PAGE_SIZE", 1)
+    assert "Next" in (await office.get(ALICE)).text
+    assert str(entry.id) in (await office.get(ALICE + "?page=2")).text
+
+
+@pytest.mark.asyncio
+async def test_recovery_invalid_previews(recovery_office, session):
+    office = recovery_office
+    token = csrf(await office.get(ALICE))
+    for value in ("", "0", "-1", "NaN", "1e2", "inf", "8.000002", "0.0000001"):
+        page = await office.post(
+            ALICE + "/preview", data={"csrf": token, "amount": value}
+        )
+        assert page.status_code == 400
+        assert 'role="alert"' in page.text
+        assert 'name="key"' not in page.text
+    assert await session.scalar(select(BalanceRestoration)) is None
+
+
+@pytest.mark.asyncio
+async def test_recovery_csrf_and_preview_binding(recovery_office, store, session):
+    office = recovery_office
+    token = csrf(await office.get(ALICE))
+    assert (
+        await office.post(ALICE + "/preview", data={"amount": "1"})
+    ).status_code == 403
+    form = confirmation(
+        await office.post(ALICE + "/preview", data={"amount": "1", "csrf": token})
+    )
+    assert (
+        await office.post(ALICE + "/confirm", data={**form, "csrf": "bad"})
+    ).status_code == 403
+    assert (await office.post(RECOVERY + "/102/confirm", data=form)).status_code == 409
+    (key,) = await store.keys("*:restore:101:*")
+    assert 0 < await store.ttl(key) <= 600
+    await store.delete(key)
+    expired = await office.post(ALICE + "/confirm", data=form)
+    assert expired.status_code == 409
+    assert "expired" in expired.text
+    assert await session.scalar(select(BalanceRestoration)) is None
+
+
+@pytest.mark.asyncio
+async def test_recovery_overlapping_previews(recovery_office, session):
+    office = recovery_office
+    token = csrf(await office.get(ALICE))
+
+    async def preview():
+        return confirmation(
+            await office.post(
+                ALICE + "/preview", data={"csrf": token, "amount": "1.123456"}
+            )
+        )
+
+    stale = await preview()
+    alice = await session.get(User, 101)
+    alice.balance = Decimal(1)
+    await session.flush()
+    changed = await office.post(ALICE + "/confirm", data=stale)
+    assert changed.status_code == 409
+    assert "Balances changed" in changed.text
+    first, second = await preview(), await preview()
+    assert (await office.post(ALICE + "/confirm", data=first)).status_code == 303
+    assert (await office.post(ALICE + "/confirm", data=second)).status_code == 409
+    assert alice.balance == Decimal("2.123456")
+    assert alice.owed_balance == Decimal("6.876545")
+    assert (await session.scalars(select(BalanceRestoration))).one().amount == Decimal(
+        "1.123456"
+    )
+
+
+@pytest.mark.asyncio
+async def test_recovery_preview_cannot_follow_admin_to_new_session(
+    recovery_office, session
+):
+    office = recovery_office
+    token = csrf(await office.get(ALICE))
+    form = confirmation(
+        await office.post(ALICE + "/preview", data={"csrf": token, "amount": "1"})
+    )
+    await office.post(LOGOUT, data={"csrf": token})
+    await sign_in(office)
+    form["csrf"] = csrf(await office.get(ALICE))
+    assert (await office.post(ALICE + "/confirm", data=form)).status_code == 409
+    assert await session.scalar(select(BalanceRestoration)) is None
+
+
+@pytest.mark.asyncio
+async def test_recovery_no_positive_debts(office, session):
+    session.add(User(id=101, first_name="Alice"))
+    await session.flush()
+    await apply_recovery(
+        session, rate=Decimal(1), verified={101: Decimal(0)}, expected_owed=Decimal(0)
+    )
+    await sign_in(office)
+    page = await office.get(RECOVERY)
+    assert "No matching accounts" in page.text
+    assert "0% restored" in page.text
+    assert "Alice" not in page.text

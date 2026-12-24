@@ -9,7 +9,17 @@
 <body>
   <header><div class="wrap">
     <div class="brand"><span class="mark" aria-hidden="true">F</span>FragAPI <span>Backoffice</span></div>
-    {% block actions %}{% endblock %}
+    {% block actions %}
+      {% set overview = url_for('backoffice:dashboard').path %}
+      <nav class="admin-nav" aria-label="Backoffice">
+        <a href="{{ overview }}" {% if request.url.path == overview %}aria-current="page"{% endif %}>Overview</a>
+        <a href="{{ url_for('backoffice:recovery').path }}" {% if request.url.path != overview %}aria-current="page"{% endif %}>Balance recovery</a>
+        <form action="{{ url_for('backoffice:logout').path }}" method="post">
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          <button>Sign out</button>
+        </form>
+      </nav>
+    {% endblock %}
   </div></header>
   <main class="wrap">{% block content %}{% endblock %}</main>
 </body>

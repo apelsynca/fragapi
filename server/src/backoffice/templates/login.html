@@ -1,5 +1,6 @@
 {% extends 'base.html' %}
 {% block title %}Sign in{% endblock %}
+{% block actions %}{% endblock %}
 {% block content %}
 <form class="panel login" action="{{ url_for('backoffice:sign_in').path }}" method="post">
   <h1>Admin sign in</h1>

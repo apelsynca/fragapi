@@ -1,0 +1,63 @@
+{% extends 'base.html' %}
+{% block title %}Balance recovery{% endblock %}
+{% block content %}
+  <div class="overview-heading">
+    <h1>Balance recovery</h1>
+    {% if totals %}<p>All amounts in USDT</p>{% endif %}
+  </div>
+  {% if not totals %}
+    <div class="panel recovery-note">
+      <h2>Recovery is not active</h2>
+      <p>Restoration is available only after the verified balance recovery migration.</p>
+    </div>
+  {% else %}
+    <dl class="panel metrics recovery-metrics">
+      <div><dt>Outstanding</dt><dd class="owed">{{ totals.owed|usdt }} <small>USDT</small></dd></div>
+      <div><dt>Restored</dt><dd>{{ totals.restored|usdt }} <small>USDT</small></dd></div>
+      <div><dt>Affected users</dt><dd>{{ '{:,}'.format(totals.users) }} <small>{{ '{:,}'.format(totals.remaining) }} still owed</small></dd></div>
+    </dl>
+    <label class="progress">{{ progress }}% restored
+      <progress max="100" value="{{ progress }}"></progress>
+    </label>
+    <section class="ranking" id="accounts" aria-label="Recovery accounts">
+      <div class="ranking-header">
+        <nav aria-label="Recovery status">
+          {% for key, label in [('outstanding', 'Outstanding'), ('partial', 'Partially restored'), ('restored', 'Fully restored'), ('all', 'All')] %}
+            <a href="?status={{ key }}&amp;q={{ q|urlencode }}#accounts" {% if status == key %}aria-current="page"{% endif %}>{{ label }}</a>
+          {% endfor %}
+        </nav>
+        <form class="controls" method="get" action="{{ url_for('backoffice:recovery').path }}#accounts" role="search">
+          <input type="hidden" name="status" value="{{ status }}">
+          <input name="q" type="search" value="{{ q }}" maxlength="64" placeholder="Telegram ID or username" aria-label="Telegram ID or username">
+          <button>Search</button>
+          {% if q %}<a href="?status={{ status }}#accounts">Clear</a>{% endif %}
+        </form>
+      </div>
+      <div class="panel table-wrap">
+        <table aria-label="Recovery accounts in USDT">
+          <thead><tr><th>User</th><th>Available</th><th aria-sort="descending">Owed ↓</th><th>Restored</th><th>Action</th></tr></thead>
+          <tbody>
+            {% for user, restored in rows %}
+              <tr>
+                <th scope="row">{{ user.full_name }}<small>{% if user.username %}@{{ user.username }} · {% endif %}ID {{ user.id }}</small></th>
+                <td>{{ user.balance|usdt }}</td>
+                <td class="owed">{{ user.owed_balance|usdt }}</td>
+                <td>{{ restored|usdt }}</td>
+                <td><a class="action" href="{{ url_for('backoffice:recovery_user', user_id=user.id).path }}">{{ 'Restore' if user.owed_balance else 'History' }}</a></td>
+              </tr>
+            {% else %}
+              <tr><td colspan="5">No matching accounts.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% if page > 1 or has_next %}
+        <nav class="pagination" aria-label="Recovery pages">
+          {% if page > 1 %}<a href="?status={{ status }}&amp;q={{ q|urlencode }}&amp;page={{ page - 1 }}#accounts">Previous</a>{% endif %}
+          Page {{ page }}
+          {% if has_next %}<a href="?status={{ status }}&amp;q={{ q|urlencode }}&amp;page={{ page + 1 }}#accounts">Next</a>{% endif %}
+        </nav>
+      {% endif %}
+    </section>
+  {% endif %}
+{% endblock %}
