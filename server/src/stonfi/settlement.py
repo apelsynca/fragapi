@@ -5,7 +5,7 @@ from decimal import Decimal
 
 from pytonapi.rest import TonapiRestClient
 from pytonapi.rest.models import Trace
-from ton_core import Address, to_nano
+from ton_core import Address, Transaction, to_nano
 
 from src.config import settings
 from src.kit.jetton import cell_from_raw_body
@@ -52,15 +52,22 @@ class Receipt:
 
 
 def read_receipt(
-    trace: Trace, root_hash: str, wallet: Address, router: Address, sender: Address
+    trace: Trace,
+    wallet_tx: Transaction,
+    wallet: Address,
+    router: Address,
+    sender: Address,
 ) -> Receipt:
     root = trace.transaction
+    # TonAPI traces can omit out_msgs even when the child transfer is present.
+    if len(wallet_tx.out_msgs) != 1:
+        raise ValueError("Expected exactly one outgoing swap message")
     if (
-        root.hash.lower() != root_hash
+        root.hash.lower() != wallet_tx.cell.hash.hex()
         or Address(root.account.address) != Address(settings.TON_ADDRESS)
         or not root.success
         or root.aborted
-        or len(root.out_msgs) != 1
+        or len(trace.children or []) != 1
     ):
         raise ValueError("Invalid swap root transaction")
     # Use raw internal_transfer messages, not TonAPI's display actions or a
@@ -105,14 +112,14 @@ def read_receipt(
 async def get_swap_receipt(
     message_hash: str, since: float, router: str, sender: str
 ) -> Receipt:
-    root_hash = await find_wallet_transaction(message_hash, since)
-    if not root_hash:
+    wallet_tx = await find_wallet_transaction(message_hash, since)
+    if wallet_tx is None:
         raise RuntimeError("Waiting for swap transaction; do not resend")
     async with TonapiRestClient(api_key=settings.TONAPI_API_KEY) as client:
-        trace = await client.traces.get_trace(trace_id=root_hash)
+        trace = await client.traces.get_trace(trace_id=wallet_tx.cell.hash.hex())
     return read_receipt(
         trace,
-        root_hash,
+        wallet_tx,
         await get_usdt_jetton_wallet_address(),
         Address(router),
         Address(sender),

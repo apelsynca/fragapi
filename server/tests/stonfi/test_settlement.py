@@ -46,8 +46,13 @@ def test_provider_swap_terms(major):
         "wrong_root",
         "emulated",
         "duplicate",
+        "multiple_children",
         "missing",
         "failed_root",
+        "aborted_root",
+        "wrong_account",
+        "no_output",
+        "multiple_outputs",
     ],
 )
 def test_verify_receipt(case):
@@ -85,24 +90,34 @@ def test_verify_receipt(case):
         in_msg=message,
     )
     child = Record(emulated=case == "emulated", transaction=tx, children=None)
+    if case == "duplicate":
+        child.children = [Record(emulated=False, transaction=tx, children=None)]
     root = Record(
         hash="01" * 32,
-        account=Record(address=settings.TON_ADDRESS),
+        account=Record(
+            address=wallet.to_str() if case == "wrong_account" else settings.TON_ADDRESS
+        ),
         success=case != "failed_root",
-        aborted=False,
+        aborted=case == "aborted_root",
         in_msg=None,
-        out_msgs=[object()],
+        out_msgs=[],
+    )
+    wallet_tx = Record(
+        cell=Record(
+            hash=bytes.fromhex(root.hash if case != "wrong_root" else "ff" * 32)
+        ),
+        out_msgs=[object()] * {"no_output": 0, "multiple_outputs": 2}.get(case, 1),
     )
     trace = Record(
         transaction=root,
         emulated=False,
-        children=[child] * {"missing": 0, "duplicate": 2}.get(case, 1),
+        children=[child] * {"missing": 0, "multiple_children": 2}.get(case, 1),
     )
 
     def verify():
         return read_receipt(
             trace,
-            root.hash if case != "wrong_root" else "ff" * 32,
+            wallet_tx,
             wallet,
             router,
             Address(q.ask_jetton_wallet),

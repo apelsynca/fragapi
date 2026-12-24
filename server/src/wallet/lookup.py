@@ -4,7 +4,9 @@ from src.config import settings
 from src.wallet.ton import NETWORK, create_toncenter
 
 
-async def find_wallet_transaction(expected_hash: str, since: float) -> str | None:
+async def find_wallet_transaction(
+    expected_hash: str, since: float
+) -> Transaction | None:
     """Resolve a signed external message to its wallet transaction, never resend."""
     # Lookup tasks must not close the worker's shared sending HTTP client.
     toncenter_client = create_toncenter(NETWORK)
@@ -35,7 +37,7 @@ async def find_wallet_transaction(expected_hash: str, since: float) -> str | Non
                 ext_msg_hash = normalize_hash(bc_transaction.in_msg)
                 if expected_hash != ext_msg_hash:
                     continue
-                return bc_transaction.cell.hash.hex()
+                return bc_transaction
             if oldest is None or oldest.now < since or len(page) < 100:
                 break
             next_cursor = (oldest.lt, oldest.cell.hash.hex())

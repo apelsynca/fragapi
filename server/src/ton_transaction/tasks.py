@@ -47,8 +47,9 @@ async def ton_transaction_find_real_hash(
 
     since = ton_transaction.created_at.timestamp() - 60
     await session.commit()
-    tx_hash = await find_wallet_transaction(expected_hash, since)
-    if tx_hash is not None:
+    wallet_tx = await find_wallet_transaction(expected_hash, since)
+    if wallet_tx is not None:
+        tx_hash = wallet_tx.cell.hash.hex()
         ton_transaction.hash = tx_hash
         if purchase:
             purchase.sent_at = purchase.sent_at or utc_now()
