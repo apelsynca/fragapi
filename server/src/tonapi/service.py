@@ -69,8 +69,6 @@ class TonAPIService:
             or in_msg.msg_type != "int_msg"
             or in_msg.source is None
             or in_msg.bounced
-            or not tonapi_transaction.success
-            or tonapi_transaction.aborted
             or tonapi_transaction.hash.lower() != webhook_message.tx_hash.lower()
         ):
             log.debug("tonapi.process_webhook_acc_tx skip non-internal transaction")
@@ -88,6 +86,16 @@ class TonAPIService:
             )
             return
 
+        is_notify = _is_jetton_notify(tonapi_transaction)
+        if not is_notify and (
+            not tonapi_transaction.success or tonapi_transaction.aborted
+        ):
+            log.debug(
+                "tonapi.process_webhook_acc_tx failed TON transaction",
+                tx_hash=webhook_message.tx_hash,
+            )
+            return
+
         # Webhooks arrive out of order and across processes. Serialize duplicate
         # deliveries by chain hash, not by a process-local logical time cutoff.
         tx_hash = tonapi_transaction.hash.lower()
@@ -101,19 +109,18 @@ class TonAPIService:
             )
         ):
             return
-        transaction = await ton_transaction_service.create_as_tonapi_internal(
-            session=session, tonapi_transaction=tonapi_transaction
-        )
 
-        if _is_jetton_notify(tonapi_transaction):
+        if is_notify:
             await self._process_jetton_notify(
                 session=session,
                 webhook_message=webhook_message,
                 tonapi_transaction=tonapi_transaction,
-                transaction=transaction,
             )
             return
 
+        transaction = await ton_transaction_service.create_as_tonapi_internal(
+            session=session, tonapi_transaction=tonapi_transaction
+        )
         # TODO: move TonDepositPayload resolving to `complete_ton` method
         try:
             ton_dep_payload = TonDepositPayload.from_tonapi_transaction(
@@ -144,7 +151,6 @@ class TonAPIService:
         session: AsyncSession,
         webhook_message: TonAPIWebhookMessage,
         tonapi_transaction: TonAPITransaction,
-        transaction: TonTransaction,
     ) -> None:
         in_msg = tonapi_transaction.in_msg
         assert in_msg is not None
@@ -175,6 +181,11 @@ class TonAPIService:
             )
             return
 
+        transaction = await ton_transaction_service.create_as_tonapi_internal(
+            session=session,
+            tonapi_transaction=tonapi_transaction,
+            usdt_jetton_wallet=usdt_jetton_wallet,
+        )
         log.info(
             "tonapi.process_webhook_acc_tx new valid USDT transfer",
             hash=ton_dep_payload.ref_hash,

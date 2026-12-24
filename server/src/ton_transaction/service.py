@@ -1,3 +1,4 @@
+from pytonapi.rest.models import ComputeSkipReason
 from pytonapi.rest.models import Transaction as TonAPITransaction
 from ton_core import Address, ExternalMessage
 
@@ -6,6 +7,29 @@ from src.kit.ton_connect import TonConnectTransaction
 from src.models import TonTransaction
 from src.postgres import AsyncSession
 from src.ton_transaction.repository import TonTransactionRepository
+
+
+def _is_no_gas_usdt_notification(
+    tx: TonAPITransaction, usdt_jetton_wallet: Address | None
+) -> bool:
+    # The USDT wallet has already received the tokens when it emits the
+    # notification. Its 1 nanoton cannot run the owner's wallet code.
+    msg = tx.in_msg
+    compute = tx.compute_phase
+    return (
+        usdt_jetton_wallet is not None
+        and tx.aborted
+        and not tx.success
+        and compute is not None
+        and compute.skipped
+        and compute.skip_reason == ComputeSkipReason.cskip_no_gas
+        and msg is not None
+        and not msg.bounce
+        and not msg.bounced
+        and msg.value == 1
+        and msg.source is not None
+        and Address(msg.source.address) == usdt_jetton_wallet
+    )
 
 
 class TonTransactionService:
@@ -32,15 +56,21 @@ class TonTransactionService:
         )
 
     async def create_as_tonapi_internal(
-        self, session: AsyncSession, tonapi_transaction: TonAPITransaction
+        self,
+        session: AsyncSession,
+        tonapi_transaction: TonAPITransaction,
+        *,
+        usdt_jetton_wallet: Address | None = None,
     ) -> TonTransaction:
-        if not tonapi_transaction.success:
+        if (
+            not tonapi_transaction.success or tonapi_transaction.aborted
+        ) and not _is_no_gas_usdt_notification(tonapi_transaction, usdt_jetton_wallet):
             raise FragRequestValidationError(
                 [
                     {
                         "type": "value_error",
                         "loc": ("body", "success"),
-                        "msg": "TonAPI internal transaction must be successfull",
+                        "msg": "TonAPI internal transaction must be successful",
                         "input": tonapi_transaction.success,
                     }
                 ]

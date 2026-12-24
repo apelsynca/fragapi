@@ -4,13 +4,12 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from pytest_mock import MockerFixture
 from pytonapi.exceptions import TONAPIBadRequestError, TONAPINotFoundError
-from ton_core import Address, TextCommentBody, begin_cell
+from ton_core import Address
 
 from src.config import settings
 from src.deposit.service import DepositService
 from src.deposit.ton_payload import TonDepositPayload
 from src.exceptions import BadRequest, FragError, ResourceNotFound
-from src.kit.jetton import JETTON_TRANSFER_NOTIFICATION_OP
 from src.logging import Logger
 from src.models import TonTransaction
 from src.postgres import AsyncSession
@@ -23,6 +22,7 @@ from tests.fixtures.random_objects import (
     create_tonapi_transaction_mock,
     rstr,
 )
+from tests.tonapi.helpers import get_jetton_notify_raw_body
 
 WALLET_RAW = Address(settings.TON_ADDRESS).to_str(is_user_friendly=False)
 
@@ -319,22 +319,6 @@ async def test_if_wrong_comment_hash_resolve_logs_and_returns(
         "tonapi.process_webhook_acc_tx transaction with unresolved payload hash",
         account_id=valid_webhook_message.account_id,
     )
-
-
-def get_jetton_notify_raw_body(amount: int, comment: str, *, in_ref: bool) -> str:
-    comment_cell = TextCommentBody(comment).serialize()
-    builder = (
-        begin_cell()
-        .store_uint(JETTON_TRANSFER_NOTIFICATION_OP, 32)
-        .store_uint(0, 64)
-        .store_coins(amount)
-        .store_address(Address("UQDljKm7IVGJ8BhR50rnCEJ9nu7QPyJkX_MzF9u1PKSn2U9f"))
-    )
-    if in_ref:
-        builder.store_bit(1).store_ref(comment_cell)
-    else:
-        builder.store_bit(0).store_slice(comment_cell.begin_parse())
-    return builder.end_cell().to_boc().hex()
 
 
 @pytest.mark.asyncio

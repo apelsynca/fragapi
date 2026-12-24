@@ -2,6 +2,7 @@ import pytest
 from fastapi import Request
 from httpx import AsyncClient
 from pytest_mock import MockerFixture
+from pytonapi.rest.models import ComputePhase, ComputeSkipReason
 from sqlalchemy import select
 from ton_core import Address, to_nano
 
@@ -9,6 +10,7 @@ from src.auth.middlewares import get_auth_subject
 from src.auth.models import is_anonymous
 from src.config import settings
 from src.deposit.ton_payload import TonDepositPayload
+from src.enums import Currency
 from src.models import Deposit, TonTransaction, User
 from src.models.deposits import DepositStatus
 from src.postgres import AsyncSession
@@ -16,6 +18,7 @@ from src.tonapi.service import tonapi
 from tests.deposit.conftest import create_deposit
 from tests.fixtures.database import SaveFixture
 from tests.fixtures.random_objects import create_tonapi_transaction_mock
+from tests.tonapi.helpers import get_jetton_notify_raw_body
 
 WEBHOOK = "/v1/tonapi/webhook"
 TOKEN = "test-webhook-secret"
@@ -198,3 +201,83 @@ async def test_retry_provider_outage(client, mocker):
     mocker.patch("src.tonapi.service.asyncio.sleep")
     response = await client.post(WEBHOOK, headers=AUTH, json=EVENT)
     assert response.status_code == 503
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "case",
+    [
+        "valid",
+        "wrong_wallet",
+        "wrong_amount",
+        "wrong_memo",
+        "bounced",
+        "other_skip",
+        "ton",
+    ],
+)
+async def test_one_nanoton_usdt_notification(
+    client,
+    session,
+    save_fixture,
+    user,
+    balances_migrated,
+    usdt_jetton_wallet_address,
+    mocker,
+    case,
+):
+    deposit = await create_deposit(
+        save_fixture,
+        user,
+        amount=2,
+        currency=Currency.ton if case == "ton" else Currency.usdt,
+    )
+    memo = TonDepositPayload(deposit.hash).get_memo()
+    tx = create_tonapi_transaction_mock(
+        hash=TX_HASH,
+        success=False,
+        value=1,
+        source_address_raw=OTHER_WALLET
+        if case == "wrong_wallet"
+        else usdt_jetton_wallet_address.to_str(is_user_friendly=False),
+        destination_address_raw=WALLET_RAW,
+        body_op_name="jetton_notify",
+        raw_body=get_jetton_notify_raw_body(
+            2_000_001 if case == "wrong_amount" else 2_000_000,
+            "unrelated" if case == "wrong_memo" else memo,
+            in_ref=True,
+        ),
+    )
+    tx.in_msg.bounce = False
+    tx.in_msg.bounced = case == "bounced"
+    tx.in_msg.op_code = "0x7362d09c"
+    tx.aborted = True
+    tx.compute_phase = ComputePhase(
+        skipped=True,
+        skip_reason=ComputeSkipReason.cskip_bad_state
+        if case == "other_skip"
+        else ComputeSkipReason.cskip_no_gas,
+    )
+    if case == "ton":
+        tx.in_msg.decoded_op_name = "text_comment"
+        tx.in_msg.decoded_body = {"text": memo}
+        tx.in_msg.op_code = "0x00000000"
+        tx.in_msg.raw_body = None
+    mocker.patch.object(tonapi, "get_blockchain_transaction", return_value=tx)
+    mocker.patch("src.tonapi.service.asyncio.sleep")
+    notify = mocker.patch("src.deposit.service.enqueue_new_deposit_admin_log_task")
+
+    for _ in range(2):
+        response = await client.post(WEBHOOK, headers=AUTH, json=EVENT)
+        assert response.status_code == 200
+    saved = await session.get(Deposit, deposit.id)
+    if case == "valid":
+        assert saved.status == DepositStatus.completed
+        assert saved.user.balance == saved.credited_amount == 2
+        assert saved.ton_transaction_id is not None
+        notify.assert_called_once()
+    else:
+        assert saved.status == DepositStatus.pending
+        assert saved.user.balance == 0
+        assert saved.ton_transaction_id is None
+        notify.assert_not_called()

@@ -128,6 +128,7 @@ def create_tonapi_transaction_mock(
     tonapi_tx_mock.in_msg = in_msg
     tonapi_tx_mock.hash = hash
     tonapi_tx_mock.lt = 1
+    tonapi_tx_mock.compute_phase = None
     tonapi_tx_mock.aborted = False
     tonapi_tx_mock.success = success
 
