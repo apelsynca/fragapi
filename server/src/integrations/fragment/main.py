@@ -6,7 +6,7 @@ from src.integrations.fragment.rest_client import FragmentRestClient
 from src.integrations.fragment.types import BuyLink, BuyRequest, RecipientData
 
 type MonthsAmount = Literal[3, 6, 12]
-type PaymentMethod = Literal["ton", "usdt"]
+type PaymentMethod = Literal["ton", "usdt_ton"]
 
 
 class Fragment:
@@ -53,7 +53,7 @@ class Fragment:
         recipient: str,
         quantity: int,
         *,
-        payment_method: PaymentMethod = "usdt",
+        payment_method: PaymentMethod = "usdt_ton",
     ) -> BuyRequest:
         client = self.get_client()
 
@@ -93,7 +93,7 @@ class Fragment:
         recipient: str,
         months: MonthsAmount,
         *,
-        payment_method: PaymentMethod = "usdt",
+        payment_method: PaymentMethod = "usdt_ton",
     ) -> BuyRequest:
         client = self.get_client()
 

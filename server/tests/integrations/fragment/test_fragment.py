@@ -113,3 +113,25 @@ async def test_get_ton_rate_not_from_cache_if_cached_ton_rate_is_none(
 
 
 # NOTE: Test gets random client, if implement multi wallets
+
+
+@pytest.mark.asyncio
+async def test_stars_and_premium_use_usdt_on_ton(
+    fragment: Fragment, rest_client: FragmentRestClient, mocker: MockerFixture
+) -> None:
+    request = mocker.patch.object(
+        rest_client,
+        "api_request",
+        return_value={"req_id": "id", "myself": False, "amount": 1.0},
+    )
+    await fragment.init_buy_stars_request(recipient="user", quantity=50)
+    request.assert_awaited_once_with(
+        method="initBuyStarsRequest",
+        data={"recipient": "user", "quantity": "50", "payment_method": "usdt_ton"},
+    )
+    request.reset_mock()
+    await fragment.init_gift_premium_request(recipient="user", months=3)
+    request.assert_awaited_once_with(
+        method="initGiftPremiumRequest",
+        data={"recipient": "user", "months": "3", "payment_method": "usdt_ton"},
+    )
