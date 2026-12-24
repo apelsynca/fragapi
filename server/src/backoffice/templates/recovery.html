@@ -3,7 +3,7 @@
 {% block content %}
   <div class="overview-heading">
     <h1>Balance recovery</h1>
-    {% if totals %}<p>All amounts in USDT</p>{% endif %}
+    {% if totals %}<div class="controls"><p>All amounts in USDT</p><a href="{{ url_for('backoffice:bulk_recovery').path }}">Bulk restoration</a></div>{% endif %}
   </div>
   {% if not totals %}
     <div class="panel recovery-note">

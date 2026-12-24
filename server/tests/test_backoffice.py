@@ -612,3 +612,115 @@ async def test_recovery_no_positive_debts(office, session):
     assert "No matching accounts" in page.text
     assert "0% restored" in page.text
     assert "Alice" not in page.text
+
+
+BULK = RECOVERY + "/bulk"
+
+
+@pytest.mark.asyncio
+async def test_bulk_requires_admin_and_recovery(office):
+    assert (await office.get(BULK)).headers["location"] == LOGIN
+    for action in ["preview", "confirm"]:
+        assert (await office.post(f"{BULK}/{action}")).headers["location"] == LOGIN
+    await sign_in(office)
+    assert (await office.get(BULK)).status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_bulk_fixed_and_percentage(recovery_office, session, monkeypatch):
+    client = recovery_office
+    assert f'href="{BULK}"' in (await client.get(RECOVERY + "?q=101")).text
+    alice = await session.get(User, 101)
+    alice.balance = Decimal("0.000000012345")
+    await session.flush()
+    monkeypatch.setattr("src.backoffice.bulk.PAGE_SIZE", 1)
+    token = csrf(await client.get(BULK))
+    preview = await client.post(
+        BULK + "/preview", data={"csrf": token, "mode": "budget", "value": "5"}
+    )
+    form = confirmation(preview)
+    assert "Alice" in preview.text
+    assert "Bob" not in preview.text
+    assert "Confirm distribution · 5.00 USDT" in preview.text
+    assert "Next" in preview.text
+    second = await client.get(BULK + "/preview/" + form["key"] + "?page=2")
+    assert "Bob" in second.text
+    assert confirmation(second) == form
+    assert await session.scalar(select(BalanceRestoration)) is None
+    assert (await client.post(BULK + "/confirm", data=form)).status_code == 400
+    form.update(funded="yes", mode="percent", value="100", restored_by="mallory")
+    response = await client.post(BULK + "/confirm", data=form)
+    assert response.status_code == 303
+    receipt = response.headers["location"]
+    assert receipt == BULK + "/receipts/" + form["key"]
+    assert (await client.post(BULK + "/confirm", data=form)).headers[
+        "location"
+    ] == receipt
+    assert "Recorded by operator" in (await client.get(receipt)).text
+    assert "Bob" in (await client.get(receipt + "?page=2")).text
+    assert receipt in (await client.get(ALICE)).text
+    await session.refresh(alice)
+    assert alice.balance == Decimal("4.000000012345")
+    assert alice.owed_balance == Decimal("4.000001")
+    entries = (
+        await session.scalars(
+            select(BalanceRestoration).order_by(BalanceRestoration.user_id)
+        )
+    ).all()
+    assert [(e.user_id, e.amount) for e in entries] == [(101, 4), (102, 1)]
+    assert all(str(e.batch_id) == form["key"] for e in entries)
+    assert await session.scalar(select(Deposit)) is None
+    remaining = confirmation(
+        await client.post(
+            BULK + "/preview", data={"csrf": token, "mode": "percent", "value": "100"}
+        )
+    )
+    final = await client.post(
+        BULK + "/confirm", data={**remaining, "funded": "yes"}, follow_redirects=True
+    )
+    assert "100.00%" in final.text
+    assert "5.000001 → 0.00" in final.text
+    assert "No outstanding balances" in (await client.get(BULK)).text
+    assert receipt in (await client.get(BULK + "?page=2")).text
+    assert "100.00% restored" in (await client.get(RECOVERY)).text
+
+
+@pytest.mark.asyncio
+async def test_bulk_invalid_or_stale_previews(recovery_office, session, store):
+    client = recovery_office
+    token = csrf(await client.get(BULK))
+    data = {"mode": "percent", "value": "20"}
+    assert (await client.post(BULK + "/preview", data=data)).status_code == 403
+    data["csrf"] = token
+    for value in ("NaN", "inf", "0", "101", "0.0000001", "-10", "1e1", ""):
+        page = await client.post(BULK + "/preview", data={**data, "value": value})
+        assert page.status_code == 400
+        assert 'name="key"' not in page.text
+
+    async def preview():
+        return {
+            **confirmation(await client.post(BULK + "/preview", data=data)),
+            "funded": "yes",
+        }
+
+    form = await preview()
+    assert (
+        await client.post(BULK + "/confirm", data={**form, "csrf": "wrong"})
+    ).status_code == 403
+    (key,) = await store.keys("*:bulk:*")
+    assert 0 < await store.ttl(key) <= 600
+    await store.delete(key)
+    assert (await client.post(BULK + "/confirm", data=form)).status_code == 409
+    form = await preview()
+    bob = await session.get(User, 102)
+    bob.balance = Decimal("1.00000001")
+    await session.flush()
+    stale = await client.post(BULK + "/confirm", data=form)
+    assert stale.status_code == 409
+    assert "Balances changed" in stale.text
+    form = await preview()
+    await client.post(LOGOUT, data={"csrf": token})
+    await sign_in(client)
+    form["csrf"] = csrf(await client.get(BULK))
+    assert (await client.post(BULK + "/confirm", data=form)).status_code == 409
+    assert await session.scalar(select(BalanceRestoration)) is None

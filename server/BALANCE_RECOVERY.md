@@ -97,6 +97,36 @@ until a recovery cutover; it cannot start a migration or initiate a wallet swap.
    cannot pay twice. After a timeout, check history before creating a new preview:
    a new preview is a separate payment instruction.
 
+## Restore a budget or percentage across users
+
+Apply `uv run alembic upgrade head` before deploying this version. The batch
+migration adds receipt storage only; it does not restore any money. Do not rerun
+an existing recovery cutover. Downgrade is blocked after a confirmed batch.
+
+1. Open **Balance recovery → Bulk restoration** (`/backoffice/recovery/bulk`).
+   This covers **all** snapshot accounts still owed money, regardless of search,
+   filters or pagination. The weights are current debts, not original balances.
+2. Enter a fixed USDT budget or percentage (up to six decimal places). For debts
+   of 500, 300 and 200 USDT, a 100 USDT budget or 10% releases 50, 30 and 20 USDT.
+   A budget cannot exceed the remaining total. A percentage of 100 clears all debt.
+3. **Preview distribution** does not change balances. Check the recipient count,
+   total and shares. A percentage rounds the portfolio budget down to whole
+   micro-USDT. Each share is rounded down, then leftover units go to the largest
+   fractional remainders (lowest user ID first for ties). A zero share leaves debt
+   unchanged and creates no credit. A budget below one micro-USDT is rejected.
+4. [Check reserves](#reconcile-before-releasing-funds) using the **USDT total**
+   shown, not the percentage. Acknowledge funding and confirm only after checking
+   coverage. The checkbox does **not** query a wallet or reserve funds. The action
+   makes the entire distribution immediately spendable. There is no undo.
+5. Each preview is bound to the admin session for ten minutes. Confirmation locks
+   outstanding accounts in ID order, rechecks available and owed balances, and
+   posts the whole batch atomically. Use a quiet window or pause writers. If a
+   reviewed balance changes, take a fresh preview and repeat the funding check.
+6. Save the batch receipt ID. **Batch history** shows the operator, UTC time,
+   amount and linked individual credits. Repeating the same confirmation cannot
+   double-credit a batch. If a request times out, check history before preparing
+   another preview: a new preview represents a new payment instruction.
+
 ## Internal restorations
 
 `src.balance_recovery.service.restore_balance` accepts `user_id`, positive

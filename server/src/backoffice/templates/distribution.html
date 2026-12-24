@@ -1,0 +1,59 @@
+{% extends 'base.html' %}
+{% block title %}{{ 'Batch receipt' if receipt else 'Review distribution' }}{% endblock %}
+{% block content %}
+  {% set home = url_for('backoffice:bulk_recovery').path %}
+  <div class="overview-heading">
+    <h1>{{ 'Batch receipt' if receipt else 'Review distribution' }}</h1>
+    <a href="{{ home }}">Back to bulk restoration</a>
+  </div>
+  <section class="panel recovery-note">
+    {% if receipt %}
+      <p role="status">Recorded by {{ receipt.restored_by }} · {{ receipt.created_at.strftime('%Y-%m-%d %H:%M:%S') }} UTC · {{ receipt.id }}</p>
+    {% endif %}
+    <h2>{{ 'Percentage' if mode == 'percent' else 'Fixed budget' }} · {{ requested|usdt }}{{ '%' if mode == 'percent' else ' USDT' }}</h2>
+    <dl class="transfer">
+      <div><dt>{{ 'Restored' if receipt else 'To restore' }} (USDT)</dt><dd>{{ summary.total|usdt }}</dd></div>
+      <div><dt>Recipients</dt><dd>{{ summary.recipients }}</dd></div>
+      <div><dt>Outstanding before → after (USDT)</dt><dd class="owed">{{ summary.outstanding|usdt }} → {{ (summary.outstanding - summary.total)|usdt }}</dd></div>
+    </dl>
+    {% if not receipt %}
+      <p>Shares are rounded to micro-USDT. Leftover units go to the largest fractional shares, breaking ties by lowest user ID. Zero shares leave the debt unchanged.</p>
+      <p class="warning">This makes {{ summary.total|usdt }} USDT immediately spendable across all pages. No wallet transfer or automatic reserve check is performed.</p>
+      <form method="post" action="{{ url_for('backoffice:confirm_bulk').path }}">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="hidden" name="key" value="{{ key }}">
+        <label><input type="checkbox" name="funded" value="yes" required> I verified that reserves cover this distribution and existing spendable funds.</label>
+        <div class="controls">
+          <button class="primary">Confirm distribution · {{ summary.total|usdt }} USDT</button>
+          <a href="{{ home }}">Cancel</a>
+        </div>
+      </form>
+      <p>Preview expires in 10 minutes. A balance change requires a new preview.</p>
+    {% endif %}
+  </section>
+  <section class="ranking" id="shares">
+    <div class="ranking-header"><h2>{{ 'Credited accounts' if receipt else 'Proposed shares' }}</h2><p>All amounts in USDT</p></div>
+    <div class="panel table-wrap">
+      <table aria-label="Distribution shares">
+        <thead><tr><th>User</th><th>Owed before</th><th>Credit</th><th>Owed after</th>{% if receipt %}<th>Available before → after</th>{% endif %}</tr></thead>
+        <tbody>
+          {% for row in rows %}
+            <tr>
+              <td><a class="action" href="{{ url_for('backoffice:recovery_user', user_id=row.user_id).path }}">{{ names[row.user_id] }} · ID {{ row.user_id }}</a></td>
+              <td>{{ row.owed_before|usdt }}</td><td>{{ row.amount|usdt }}</td><td class="owed">{{ row.owed_after|usdt }}</td>
+              {% if receipt %}<td>{{ row.balance_before|usdt }} → {{ row.balance_after|usdt }}</td>{% endif %}
+            </tr>
+          {% else %}<tr><td colspan="{{ 5 if receipt else 4 }}">No accounts on this page.</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if page > 1 or has_next %}
+      {% set path = url_for('backoffice:batch_receipt', key=receipt.id).path if receipt else url_for('backoffice:distribution_page', key=key).path %}
+      <nav class="pagination" aria-label="Distribution pages">
+        {% if page > 1 %}<a href="{{ path }}?page={{ page - 1 }}#shares">Previous</a>{% endif %}
+        Page {{ page }}
+        {% if has_next %}<a href="{{ path }}?page={{ page + 1 }}#shares">Next</a>{% endif %}
+      </nav>
+    {% endif %}
+  </section>
+{% endblock %}

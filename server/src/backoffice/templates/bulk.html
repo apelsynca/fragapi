@@ -1,0 +1,57 @@
+{% extends 'base.html' %}
+{% block title %}Bulk restoration{% endblock %}
+{% block content %}
+  <div class="overview-heading">
+    <h1>Bulk restoration</h1>
+    <a href="{{ url_for('backoffice:recovery').path }}">Back to recovery</a>
+  </div>
+  <section class="panel recovery-note">
+    {% if error %}<p role="alert">{{ error.message }}</p>{% endif %}
+    {% if outstanding %}
+      <h2>Distribute across all outstanding accounts</h2>
+      <p>Each user’s share is proportional to their remaining debt. Search and status filters do not apply.</p>
+      <dl class="transfer"><div><dt>Outstanding (USDT)</dt><dd class="owed">{{ outstanding|usdt }}</dd></div></dl>
+      <form method="post" action="{{ url_for('backoffice:preview_distribution').path }}">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <div class="controls">
+          <select name="mode" aria-label="Distribution method">
+            <option value="budget">Fixed budget (USDT)</option>
+            <option value="percent">Percentage of debt (%)</option>
+          </select>
+          <input name="value" aria-label="Budget or percentage" inputmode="decimal" maxlength="25" placeholder="0.00" autocomplete="off" required>
+          <button class="primary">Preview distribution</button>
+        </div>
+      </form>
+      <p>Enter up to six decimal places. A percentage of 100 restores all debt. Previewing does not move funds.</p>
+    {% else %}
+      <h2>No outstanding balances</h2>
+    {% endif %}
+  </section>
+  <section class="ranking" id="batches">
+    <div class="ranking-header"><h2>Batch history</h2><p>Confirmed distributions only</p></div>
+    <div class="panel table-wrap">
+      <table aria-label="Batch history">
+        <thead><tr><th>Time (UTC)</th><th>Operator</th><th>Requested</th><th>Recipients</th><th>Restored (USDT)</th><th>Receipt</th></tr></thead>
+        <tbody>
+          {% for entry in history %}
+            <tr>
+              <td>{{ entry.created_at.strftime('%Y-%m-%d %H:%M:%S') }}</td><td>{{ entry.restored_by }}</td>
+              <td>{{ entry.requested|usdt }}{{ '%' if entry.mode == 'percent' else ' USDT' }}</td>
+              <td>{{ entry.recipients }}</td><td>{{ entry.total|usdt }}</td>
+              <td><a class="action" href="{{ url_for('backoffice:batch_receipt', key=entry.id).path }}">View receipt</a></td>
+            </tr>
+          {% else %}
+            <tr><td colspan="6">No batches on this page.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if page > 1 or has_next %}
+      <nav class="pagination" aria-label="Batch pages">
+        {% if page > 1 %}<a href="?page={{ page - 1 }}#batches">Previous</a>{% endif %}
+        Page {{ page }}
+        {% if has_next %}<a href="?page={{ page + 1 }}#batches">Next</a>{% endif %}
+      </nav>
+    {% endif %}
+  </section>
+{% endblock %}

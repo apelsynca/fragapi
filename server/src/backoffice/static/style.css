@@ -166,3 +166,6 @@ td[colspan] { text-align: center; padding: 32px; }
   .recovery-metrics { grid-template-columns: minmax(0, 1fr); }
   .recovery-note { padding: 16px; }
 }
+.controls select { font: inherit; color: inherit; background: var(--canvas); border: 1px solid var(--border); border-radius: 8px; height: 36px; padding-inline: 8px; max-width: 100%; }
+.recovery-note input[type=checkbox] { width: 16px; height: 16px; margin: 0 4px 0 0; vertical-align: middle; accent-color: var(--accent); }
+:is(#shares, #batches) :is(td, th):first-child:not([colspan]) { text-align: left; }

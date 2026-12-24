@@ -7,13 +7,21 @@ import pytest_asyncio
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
+from src.balance_recovery.bulk import confirm_distribution, plan_distribution
 from src.balance_recovery.service import apply_recovery, restore_balance
 from src.config import settings
 from src.deposit.service import deposit
 from src.deposit.tasks import deposit_convert_ton
 from src.enums import Currency, TransactionReason
+from src.exceptions import BadRequest
 from src.kit.database.models import Model
-from src.models import BalanceRestoration, TonTransaction, Transaction, User
+from src.models import (
+    BalanceRestoration,
+    RestorationBatch,
+    TonTransaction,
+    Transaction,
+    User,
+)
 from src.models.deposits import Deposit, DepositStatus
 from src.stonfi.settlement import Receipt
 from src.transaction.models import FTMetadata
@@ -167,3 +175,58 @@ async def test_two_workers_can_only_broadcast_and_credit_once(sessions, mocker):
         assert broadcast == [result.swap_message_hash]
         assert result.user.balance == Decimal("1.184438")
         notify.assert_called_once()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("same_key", [True, False])
+async def test_simultaneous_bulk_confirmations(sessions, same_key):
+    async with sessions.begin() as session:
+        session.add_all(
+            User(id=i, first_name="Test", balance=Decimal(i)) for i in [1, 2]
+        )
+        await session.flush()
+        await apply_recovery(
+            session,
+            rate=Decimal(1),
+            verified={1: Decimal(1), 2: Decimal(2)},
+            expected_owed=Decimal(3),
+        )
+        plan = await plan_distribution(session, "budget", Decimal("1.5"))
+    start = asyncio.Barrier(2)
+    key = uuid4()
+
+    async def confirm(batch_id):
+        try:
+            async with sessions.begin() as session:
+                await start.wait()
+                return (
+                    await confirm_distribution(
+                        session,
+                        key=batch_id,
+                        mode="budget",
+                        requested=plan.total,
+                        digest=plan.digest,
+                        restored_by="test",
+                    )
+                ).id
+        except BadRequest as exc:
+            if exc.status_code != 409:
+                raise
+            return None
+
+    async with asyncio.timeout(10):
+        results = await asyncio.gather(
+            confirm(key), confirm(key if same_key else uuid4())
+        )
+    if same_key:
+        assert results == [key, key]
+    else:
+        assert results.count(None) == 1
+    async with sessions() as session:
+        assert (await session.scalars(select(RestorationBatch))).one().id in results
+        assert len((await session.scalars(select(BalanceRestoration))).all()) == 2
+        assert (
+            await session.execute(
+                select(User.balance, User.owed_balance).order_by(User.id)
+            )
+        ).all() == [(Decimal("0.5"), Decimal("0.5")), (1, 1)]

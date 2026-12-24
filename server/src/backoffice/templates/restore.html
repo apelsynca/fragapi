@@ -55,7 +55,7 @@
               <td>{{ entry.restored_by }}</td><td>{{ entry.amount|usdt }}</td>
               <td>{{ entry.balance_before|usdt }} → {{ entry.balance_after|usdt }}</td>
               <td>{{ entry.owed_before|usdt }} → {{ entry.owed_after|usdt }}</td>
-              <td><small>{{ entry.id }}</small></td>
+              <td><small>{{ entry.id }}</small>{% if entry.batch_id %}<br><a class="action" href="{{ url_for('backoffice:batch_receipt', key=entry.batch_id).path }}">Batch receipt</a>{% endif %}</td>
             </tr>
           {% else %}
             <tr><td colspan="6">No restorations on this page.</td></tr>
