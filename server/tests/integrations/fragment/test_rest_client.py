@@ -156,4 +156,34 @@ async def test_return_right_json_data(
     assert data == {"some": "data", "withExternal": "values"}
 
 
-# PERF: There is a lot to test, especcialy in terms of the auth, but i'm concerned with different stuff
+@pytest.mark.asyncio
+async def test_session_check_is_cached_until_expiry(rest_client, mocker):
+    check = mocker.spy(rest_client, "_is_correct_session_tokens")
+    await rest_client.ensure_authorized()
+    await rest_client.api_request("initBuyStarsRequest", {})
+    check.assert_awaited_once()
+    rest_client.last_session_check -= rest_client.STALE_TIME + 1
+    await rest_client.api_request("getBuyStarsLink", {})
+    assert check.await_count == 2
+
+
+@pytest.mark.asyncio
+async def test_login_does_not_reenter_session_check(rest_client, mocker):
+    rest_client.session_storage.session = None
+    mocker.patch.object(rest_client.session_storage, "save")
+    mocker.patch("src.integrations.fragment.rest_client.asyncio.sleep")
+    rest_client._ton_connect.get_connect_json_data.return_value = {}
+    rest_client._client.do_request.return_value = (200, b'{"verified":true}')
+    rest_client._client.extract_cookies.return_value = {}
+    await rest_client.ensure_authorized()
+    rest_client.get_main_page_tokens.assert_awaited_once()
+    assert rest_client.last_session_check > 0
+
+
+@pytest.mark.asyncio
+async def test_denial_invalidates_check_without_replaying_purchase(rest_client):
+    rest_client._client.do_request.return_value = (200, b'{"error":"Access denied"}')
+    with pytest.raises(FragmentAPIAccessDenied):
+        await rest_client.api_request("initBuyStarsRequest", {})
+    rest_client._client.do_request.assert_awaited_once()
+    assert rest_client.last_session_check == 0

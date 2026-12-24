@@ -66,22 +66,25 @@ class FragmentRestClient:
 
         self._ton_connect = ton_connect
         self.last_session_check: float = 0
+        self._session_lock = asyncio.Lock()
 
     async def api_request(self, method: str, data: dict[str, str]) -> Any:
         if data.get("method", None) is not None:
             raise ValueError("Cannot include key method in api_request.data")
-        data["method"] = method
-
         if self.session_storage.session is None:
             raise FragmentError()
 
-        now = time()
-        if (
-            self.session_storage.session is not None
-            and now - self.STALE_TIME > self.last_session_check
-        ):
-            await self.ensure_authorized()
+        await self.ensure_authorized()
+        try:
+            return await self._post(method, data)
+        except FragmentAPIAccessDenied:
+            self.last_session_check = 0
+            raise
 
+    async def _post(self, method: str, data: dict[str, str]) -> Any:
+        if self.session_storage.session is None:
+            raise FragmentError()
+        data = {**data, "method": method}
         status_code, content = await self._client.do_request(
             url=f"https://fragment.com/api?hash={self.session_storage.session.hash}",
             method="POST",
@@ -111,12 +114,14 @@ class FragmentRestClient:
         raise FragmentAPIError(error_text)
 
     async def ensure_authorized(self) -> None:
-        if self.session_storage.session is None:
-            await self.authorize()
-        else:
-            is_correct = await self._is_correct_session_tokens()
-            if not is_correct:
+        async with self._session_lock:
+            if self.session_storage.session is None:
                 await self.authorize()
+            elif time() - self.last_session_check < self.STALE_TIME:
+                return
+            elif not await self._is_correct_session_tokens():
+                await self.authorize()
+            self.last_session_check = time()
 
     async def authorize(self) -> None:
         """
@@ -183,7 +188,7 @@ class FragmentRestClient:
         data = self._ton_connect.get_connect_json_data(
             ton_proof_payload=self.session_storage.session.ton_proof_payload
         )
-        response_data = await self.api_request(
+        response_data = await self._post(
             method="checkTonProofAuth",
             data=data,
         )
