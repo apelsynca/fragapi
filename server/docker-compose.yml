@@ -18,7 +18,7 @@ services:
   
   worker:
     build: .
-    command: uv run taskiq worker -w 1 src.worker.run:broker
+    command: uv run python -m scripts.start_consumer worker -w 1 src.worker.run:broker
     restart: always
     depends_on:
       - db
@@ -37,7 +37,7 @@ services:
 
   scheduler:
     build: .
-    command: uv run taskiq scheduler src.worker.run:scheduler
+    command: uv run python -m scripts.start_consumer scheduler src.worker.run:scheduler
     restart: always
     depends_on:
       - db

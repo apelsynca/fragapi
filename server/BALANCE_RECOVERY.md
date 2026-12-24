@@ -35,7 +35,46 @@ operation is needed for `recovery`.
    text, adds `owed_balance` defaulting to zero, and installs the ledger tables and
    append-only triggers. It does **not** move funds. Allow for a users-table rewrite.
 
-## Preview and apply
+## Dokploy: no remote shell required
+
+Follow the incident containment, backup, reconciliation and staging requirements
+above. With this revision the app runs the schema upgrade **before** the recovery
+step, so no manual Alembic command is necessary. Use the repository's Compose
+commands or the default server Dockerfile command. A custom start command must
+run `uv run task pre_deploy` before the API; starting Uvicorn alone is not enough.
+Do not run blue/green with old writers. Stop old app, workers and scheduler first;
+never remove the database or its volumes. Make sure the new app, worker and
+scheduler receive the **same runtime environment** (Compose uses `.env`).
+
+1. **Preview.** In Dokploy → Environment set only `FRAG_RECOVERY_RATE=1.25`
+   (example, not a recommended price; positive USDT per GRAM, up to 10 decimals).
+   Do not define `FRAG_RECOVERY_CONFIRM` yet, not even as an empty string. Save
+   and redeploy. Check the app logs for `RECOVERY PREVIEW ONLY`, user counts,
+   original GRAM total, rate and outstanding USDT. The schema may change;
+   balances do not move. No price lookup or on-chain swap is made.
+2. **Verify locally.** Open [recovery-confirm.html](recovery-confirm.html) from
+   your trusted checkout as a local file in a modern browser. Choose the
+   independently verified CSV described above (plain unquoted numbers, exact
+   header, every ID once) and enter the same rate. No upload or server script
+   is needed. It computes the total using integer arithmetic and a SHA-256 digest
+   of the rate and all accounts in numeric ID order. Compare **all** figures with
+   the logs. If a number differs, stop. A total alone is not proof of accuracy.
+3. **Apply.** Keep the rate and add the exact `FRAG_RECOVERY_CONFIRM=APPLY:…`
+   line from the verifier to Dokploy. Redeploy. Check for `RECOVERY COMMITTED`
+   and the expected totals. The database is locked and checked against the
+   verified ledger and total before conversion. A mismatch fails startup; keep
+   writers stopped, remove only the confirmation to preview again, and reconcile.
+   Repeated starts after success report `RECOVERY ALREADY COMMITTED` and do not
+   reapply the conversion. Do not apply a second migration to change the rate.
+4. **Resume deliberately.** During both steps, `/healthz` reports `maintenance`,
+   other HTTP endpoints (including webhooks) return 503, and Compose consumers
+   pause. Keep external traffic closed, reconcile missed events and check payment
+   readiness and reserve coverage. Once ready, **delete both variables** (don't
+   set them to blank) and redeploy all services. Verify normal health and the
+   dashboard before reopening traffic. Never put the CSV or wallet credentials
+   in a build argument, environment confirmation, repository or deployment log.
+
+## CLI alternative: preview and apply
 
 Set `RATE` and `CSV` to the approved rate and absolute path. Preview is read-only:
 

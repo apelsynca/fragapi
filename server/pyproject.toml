@@ -54,13 +54,13 @@ dev = [
 
 [tool.taskipy.tasks]
 api = { cmd = 'uvicorn src.app:app --reload --reload-exclude "tests/*" --workers 1 --host 0.0.0.0 --port 8000', help = "Run api service" }
-worker = { cmd = "taskiq worker -w 1 src.worker.run:broker", help = "Run worker" }
-scheduler = { cmd = "taskiq scheduler src.worker.run:scheduler", help = "Run scheduler" }
+worker = { cmd = "python -m scripts.start_consumer worker -w 1 src.worker.run:broker", help = "Run worker" }
+scheduler = { cmd = "python -m scripts.start_consumer scheduler src.worker.run:scheduler", help = "Run scheduler" }
 test = { cmd = "FRAG_ENV=testing python -m pytest --cov src/ --cov-report=term-missing", help = "run all tests" }
 test_fast = { cmd = "FRAG_ENV=testing python -m pytest -n auto -p no:sugar --no-cov", help = "run all tests, but fast" }
 db_migrate = { cmd = "python -m scripts.db upgrade", help = "run alembic upgrade" }
 db_reparent = { cmd = "python -m scripts.db reparent", help = "try to auto-fix conflicting migrations" }
-pre_deploy = { cmd = "task db_migrate", help = "Pre-deploy command run by Dokploy" }
+pre_deploy = { cmd = "python -m scripts.pre_deploy", help = "Pre-deploy command run by Dokploy" }
 
 [tool.ruff]
 line-length = 88

@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'"
+  />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>FragAPI · Verify recovery</title>
+  <style>
+    body {
+      max-width: 42rem;
+      margin: 4rem auto;
+      padding: 0 1rem;
+      font: 1rem/1.55 system-ui;
+      color: #14283d;
+    }
+    h1 {
+      line-height: 1.15;
+    }
+    label,
+    input,
+    button,
+    textarea {
+      display: block;
+      font: inherit;
+      margin: 0.4rem 0 1rem;
+      max-width: 100%;
+    }
+    input,
+    textarea {
+      padding: 0.5rem;
+      border: 1px solid #8797a8;
+      border-radius: 0.4rem;
+      box-sizing: border-box;
+    }
+    textarea {
+      font: 0.9rem/1.55 monospace;
+      width: 100%;
+      overflow-wrap: anywhere;
+      background: #f6f9fc;
+    }
+    button {
+      background: #143c68;
+      color: white;
+      padding: 0.55rem 1rem;
+      border: 0;
+      border-radius: 0.4rem;
+      cursor: pointer;
+    }
+    output {
+      display: block;
+      white-space: pre-wrap;
+      font-variant-numeric: tabular-nums;
+    }
+    strong {
+      color: #983700;
+    }
+  </style>
+  <main>
+    <h1>Verify recovery balances</h1>
+    <p>
+      Open this file locally on a trusted device. Nothing is uploaded or saved.
+      Use an independently verified CSV with every account, even zero balances.
+      Use the header <code>user_id,balance_ton</code> and plain decimals, not
+      rounded or scientific notation.
+    </p>
+    <label
+      >Reconciled GRAM balances
+      <input type="file" id="ledger" accept=".csv,text/csv"
+    /></label>
+    <label
+      >USDT per GRAM (same as the preview)
+      <input id="rate" inputmode="decimal" autocomplete="off"
+    /></label>
+    <button id="verify" type="button">Calculate and compare</button>
+    <output id="totals" aria-live="polite"></output>
+    <section id="approval" hidden>
+      <p>
+        <strong>Compare every figure with the preview in Dokploy.</strong> If
+        they all match and you approve the conversion, add this line alongside
+        the rate and redeploy. This moves all original balances to owed USDT.
+        Spendable balances will be zero.
+      </p>
+      <textarea
+        id="setting"
+        rows="4"
+        aria-label="Dokploy confirmation"
+        readonly
+      ></textarea>
+    </section>
+  </main>
+  <script>
+    "use strict";
+    // Match src/balance_recovery/service.py. Never round through JavaScript Number.
+    function decimal(raw, places) {
+      if (!/^\d+(\.\d+)?$/.test(raw) || raw.length > 400)
+        throw Error("Expected a non-negative decimal");
+      const [whole, fraction = ""] = raw.split(".");
+      if (fraction.length > places) throw Error("Too many decimal places");
+      return (
+        BigInt(whole) +
+        (fraction.replace(/0+$/, "") ? "." + fraction.replace(/0+$/, "") : "")
+      );
+    }
+    function units(value, places) {
+      const [whole, fraction = ""] = value.split(".");
+      return BigInt(whole + fraction.padEnd(places, "0"));
+    }
+    function format(value, places) {
+      if (!places) return String(value);
+      const digits = String(value).padStart(places + 1, "0");
+      return digits.slice(0, -places) + "." + digits.slice(-places);
+    }
+    async function verifyLedger(csv, input) {
+      const rate = decimal(input.trim(), 10);
+      const price = units(rate, 10);
+      if (price === 0n || price >= 10n ** 28n)
+        throw Error("Enter a positive rate below 10¹⁸.");
+      const lines = csv.trim().split(/\r?\n/);
+      if (lines.shift() !== "user_id,balance_ton" || !lines.length)
+        throw Error("Check the CSV header and include all accounts.");
+      const rows = new Map();
+      let places = 0;
+      for (const [index, line] of lines.entries()) {
+        const fields = line.split(",").map((s) => s.trim());
+        const id = fields[0];
+        if (fields.length !== 2 || !/^[1-9]\d{0,18}$/.test(id) || rows.has(id))
+          throw Error("Invalid row or duplicate ID at line " + (index + 2));
+        const balance = decimal(fields[1], 350);
+        places = Math.max(places, (balance.split(".")[1] || "").length);
+        rows.set(id, balance);
+      }
+      const divisor = 10n ** BigInt(places + 4); // rate has 10 decimal places; credit has 6
+      let total = 0n,
+        owed = 0n,
+        positive = 0;
+      const canonical = [`fragapi-recovery-v1:${rate}\n`];
+      for (const id of [...rows.keys()].sort(
+        (a, b) => a.length - b.length || (a < b ? -1 : 1),
+      )) {
+        const balance = rows.get(id);
+        const amount = units(balance, places);
+        total += amount;
+        if (amount > 0n) positive++;
+        owed += (amount * price + divisor - 1n) / divisor;
+        canonical.push(`${id},${balance}\n`);
+      }
+      const digest = await crypto.subtle.digest(
+        "SHA-256",
+        new TextEncoder().encode(canonical.join("")),
+      );
+      const hex = Array.from(new Uint8Array(digest), (byte) =>
+        byte.toString(16).padStart(2, "0"),
+      ).join("");
+      return {
+        summary: `Users: ${rows.size}; positive balances: ${positive}\nOriginal: ${format(total, places)} GRAM; rate: ${rate} USDT/GRAM\nOutstanding: ${format(owed, 6)} USDT`,
+        setting: `FRAG_RECOVERY_CONFIRM=APPLY:${format(owed, 6)}:${hex}`,
+      };
+    }
+    const $ = (id) => document.getElementById(id);
+    let revision = 0;
+    function clearResult() {
+      revision++;
+      $("approval").hidden = true;
+      $("setting").value = "";
+      $("totals").textContent = "";
+    }
+    $("ledger").onchange = clearResult;
+    $("rate").oninput = clearResult;
+    $("verify").onclick = async () => {
+      clearResult();
+      const current = revision;
+      try {
+        if (location.protocol !== "file:" || !crypto.subtle)
+          throw Error("Open the saved HTML file locally in a modern browser.");
+        if (!$("ledger").files.length)
+          throw Error("Select your reconciled CSV.");
+        const result = await verifyLedger(
+          await $("ledger").files[0].text(),
+          $("rate").value,
+        );
+        if (revision !== current) return;
+        $("totals").textContent = result.summary;
+        $("setting").value = result.setting;
+        $("approval").hidden = false;
+      } catch (error) {
+        if (current === revision) $("totals").textContent = error.message;
+      }
+    };
+  </script>
+</html>

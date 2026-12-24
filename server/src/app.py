@@ -94,6 +94,10 @@ async def lifespan(_: FastAPI) -> AsyncGenerator[State]:
 
 
 def create_app() -> FastAPI:
+    if settings.recovery_maintenance:
+        from src.balance_recovery.maintenance import maintenance_app
+
+        return maintenance_app()
     app = FastAPI(
         generate_unique_id_function=generate_unique_openapi_id,
         lifespan=lifespan,

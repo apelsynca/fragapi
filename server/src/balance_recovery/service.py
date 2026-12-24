@@ -1,5 +1,6 @@
 """One-off recovery cutover and internal repayments. The caller owns the transaction."""
 
+import hashlib
 from collections.abc import Mapping
 from dataclasses import dataclass
 from decimal import Decimal
@@ -22,6 +23,20 @@ class RecoveryPlan:
     total_owed: Decimal
 
 
+@dataclass(frozen=True)
+class LedgerApproval:
+    """Digest from the independently reconciled CSV, not from deployment logs."""
+
+    sha256: str
+
+
+def _decimal_string(value: Decimal) -> str:
+    if not value:
+        return "0"
+    raw = format(value, "f")
+    return raw.rstrip("0").rstrip(".") if "." in raw else raw
+
+
 def _check_amount(value: Decimal, name: str, places: int) -> None:
     if not isinstance(value, Decimal) or not value.is_finite() or value <= 0:
         raise BadRequest(f"{name} must be a positive finite decimal")
@@ -37,29 +52,42 @@ def _opening_debt(rate: Decimal):
 async def preview_recovery(
     session: AsyncSession,
     rate: Decimal,
-    verified: Mapping[int, Decimal] | None = None,
+    verified: Mapping[int, Decimal] | LedgerApproval | None = None,
 ) -> RecoveryPlan:
     _check_amount(rate, "Rate", 10)
     if await balance_migration.is_migrated(session):
         raise BadRequest("Balances are already migrated to USDT")
 
-    rows = await session.stream(
-        select(User.id, User.balance, User.owed_balance).execution_options(
-            yield_per=1000
+    # Match the offline verifier's canonical numeric ID order and decimal text.
+    digest = None
+    if isinstance(verified, LedgerApproval):
+        digest = hashlib.sha256(
+            f"fragapi-recovery-v1:{_decimal_string(rate)}\n".encode()
         )
+    rows = await session.stream(
+        select(User.id, User.balance, User.owed_balance)
+        .order_by(User.id)
+        .execution_options(yield_per=1000)
     )
     count = 0
     async for user_id, balance, owed in rows:
         count += 1
         if not balance.is_finite() or balance < 0 or owed != 0:
             raise BadRequest(f"Invalid balance or existing debt for user {user_id}")
-        if verified is not None and verified.get(user_id) != balance:
+        if digest is not None:
+            digest.update(f"{user_id},{_decimal_string(balance)}\n".encode())
+        elif isinstance(verified, Mapping) and verified.get(user_id) != balance:
             raise BadRequest(
                 f"Missing or mismatched verified balance for user {user_id}"
             )
     if not count:
         raise BadRequest("No users to recover")
-    if verified is not None and len(verified) != count:
+    if isinstance(verified, LedgerApproval):
+        if digest is None or digest.hexdigest() != verified.sha256:
+            raise BadRequest(
+                "Verified ledger or rate differs from this database preview"
+            )
+    elif verified is not None and len(verified) != count:
         raise BadRequest("Verified balances contain unknown users")
 
     opening = _opening_debt(rate)
@@ -83,7 +111,7 @@ async def apply_recovery(
     session: AsyncSession,
     *,
     rate: Decimal,
-    verified: Mapping[int, Decimal],
+    verified: Mapping[int, Decimal] | LedgerApproval,
     expected_owed: Decimal,
 ) -> RecoveryPlan:
     """Recheck the independently verified ledger under lock. Never send a swap."""
