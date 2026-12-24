@@ -13,14 +13,11 @@ from ton_core import (
     Cell,
     ExternalMessage,
     WalletV5Params,
-    begin_cell,
-    cell_to_b64,
     to_nano,
 )
 from tonutils.contracts import WalletV5R1
 
-from src.bot import custom_emoji
-from src.enums import TransactionReason
+from src.enums import Currency, TransactionReason
 from src.exceptions import BadRequest, FragRequestValidationError, ResourceNotFound
 from src.fee import fee_calculator
 from src.kit.ton_connect import TonConnectMessage, TonConnectTransaction
@@ -43,6 +40,7 @@ from tests.fixtures.random_objects import (
     get_tc_transaction,
     rstr,
 )
+from tests.fixtures.ton_connect import get_usdt_transfer_payload
 from tests.fixtures.worker import FakeWalletManager
 
 
@@ -167,7 +165,7 @@ async def test_process_calls_transfer(
     wallet_mock.client = MagicMock()
     wallet_mock.client.send_message = mocker_send = AsyncMock()
 
-    wallet_manager_mock.get_wallet_for_amount.return_value = wallet_mock
+    wallet_manager_mock.get_wallet_for_usdt_transfer.return_value = wallet_mock
 
     # When
     await fragment_transaction_process(
@@ -365,10 +363,14 @@ async def create_deposit(
     created_at: datetime,
     *,
     completed: bool = True,
+    currency: Currency = Currency.usdt,
+    credited_amount: float | None = None,
 ) -> Deposit:
     deposit = Deposit(
         user=user,
+        currency=currency,
         amount=amount,
+        credited_amount=(credited_amount or amount) if completed else None,
         hash=rstr("mock_hash"),
         ton_transaction=None,
         status=DepositStatus.completed if completed else DepositStatus.pending,
@@ -444,12 +446,13 @@ async def test_log_daily_stats_right_text(
             new_users_count=0,
             deposits_count=0,
             deposits_amount=0,
+            ton_deposits_amount=0,
             deposit_requests_count=0,
             users_total_count=2,
         )
         + "\n\n<b>Top clients by volume</b>\n"
-        + f"1. {user_second.html_telegram_link} — <b>5.25 {custom_emoji.GRAM.html}</b>\n"
-        + f"2. {user.html_telegram_link} — <b>2.50 {custom_emoji.GRAM.html}</b>",
+        + f"1. {user_second.html_telegram_link} — <b>5.25 USDT</b>\n"
+        + f"2. {user.html_telegram_link} — <b>2.50 USDT</b>",
         with_notification=False,
     )
 
@@ -475,6 +478,7 @@ async def test_log_empty_text(
             new_users_count=0,
             deposits_count=0,
             deposits_amount=0,
+            ton_deposits_amount=0,
             deposit_requests_count=0,
             users_total_count=0,
         ),
@@ -518,12 +522,13 @@ async def test_log_right_unique_users_and_total_balance(
             new_users_count=0,
             deposits_count=0,
             deposits_amount=0,
+            ton_deposits_amount=0,
             deposit_requests_count=0,
             users_total_count=users_count,
         )
         + "\n\n<b>Top clients by volume</b>\n"
         + "\n".join(
-            f"{rank}. {client.html_telegram_link} — <b>8.00 {custom_emoji.GRAM.html}</b>"
+            f"{rank}. {client.html_telegram_link} — <b>8.00 USDT</b>"
             for rank, client in enumerate(sorted(users, key=lambda u: u.id)[:3], 1)
         ),
         with_notification=False,
@@ -556,6 +561,7 @@ async def test_log_right_new_users(
             new_users_count=3,
             deposits_count=0,
             deposits_amount=0,
+            ton_deposits_amount=0,
             deposit_requests_count=0,
             users_total_count=3,
         ),
@@ -590,6 +596,14 @@ async def test_log_right_new_deposits(
         created_at=yesterday_dt,
         completed=False,
     )
+    await create_deposit(
+        save_fixture,
+        user=users[2],
+        amount=2,
+        created_at=yesterday_dt,
+        currency=Currency.ton,
+        credited_amount=2.5,
+    )
 
     for user in users:
         await save_fixture(user)
@@ -606,9 +620,10 @@ async def test_log_right_new_deposits(
             transactions_count=0,
             transactions_unique_users=0,
             new_users_count=3,
-            deposits_count=2,
-            deposits_amount=8.25,
-            deposit_requests_count=3,
+            deposits_count=3,
+            deposits_amount=10.75,
+            ton_deposits_amount=2,
+            deposit_requests_count=4,
             users_total_count=3,
         ),
         with_notification=False,
@@ -616,13 +631,12 @@ async def test_log_right_new_deposits(
 
 
 def _bulk_purchase_tc(ref: str, valid_for: timedelta) -> TonConnectTransaction:
-    body = begin_cell().store_uint(0, 32).store_snake_string(ref).end_cell()
     tc_transaction = get_tc_transaction(
         messages=[
             TonConnectMessage(
                 address="UQANtyTiJuWgo5cTdrVlzpTzhYD3Heg3ssPoeAW2dM2v6nR1",
                 amount=to_nano(1),
-                payload=cell_to_b64(body),
+                payload=get_usdt_transfer_payload(1, ref),
             )
         ]
     )
@@ -663,6 +677,8 @@ async def test_bulk_sends_all_purchases_in_one_message_once(
 ) -> None:
     transactions, tc_transactions = await _bulk_purchases(save_fixture, user)
     manager = FakeWalletManager()
+    check_wallet = AsyncMock(return_value=manager.wallet)
+    manager.get_wallet_for_usdt_transfer = check_wallet
 
     for _ in range(2):
         await process_purchases(
@@ -674,6 +690,11 @@ async def test_bulk_sends_all_purchases_in_one_message_once(
         )
 
     manager.wallet.client.send_message.assert_awaited_once()
+    check_wallet.assert_awaited_once_with(
+        jetton_wallet_address=Address(tc_transactions[0].messages[0].address),
+        ton_amount=to_nano(2),
+        usdt_units=2_000_000,
+    )
     build = manager.wallet.build_external_message
     build.assert_awaited_once()
     builders = build.call_args.args[0]

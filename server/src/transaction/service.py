@@ -4,11 +4,14 @@ from datetime import timedelta
 import structlog
 from sqlalchemy import case, func, select
 from sqlalchemy.orm import selectinload
-from ton_core import to_amount
 
-from src.enums import TransactionReason
+from src.balance_migration.service import (
+    balance_migration as balance_migration_service,
+)
+from src.enums import Currency, TransactionReason
 from src.exceptions import InsufficientFunds
 from src.fee import fee_calculator
+from src.kit.jetton import from_usdt_units
 from src.kit.pagination import PaginationParams
 from src.kit.sorting import Sorting
 from src.kit.ton_connect import TonConnectTransaction
@@ -22,7 +25,7 @@ from src.transaction.repository import TransactionRepository
 from src.transaction.schemas import ChartPoint, TransactionStats
 from src.transaction.sorting import TransactionSortProperty
 from src.transaction.tasks import fragment_transaction_process
-from src.transaction.utils import validate_tc_transaction
+from src.transaction.utils import get_jetton_transfer, validate_tc_transaction
 from src.worker import enqueue_task
 
 log: Logger = structlog.get_logger()
@@ -30,23 +33,18 @@ log: Logger = structlog.get_logger()
 
 class TransactionService:
     async def get_stats(self, session: AsyncSession, user: User) -> TransactionStats:
+        amount = await self._usdt_amount_expression(session)
         stmt = select(
-            func.sum(Transaction.amount).label("total_amount"),
+            func.sum(amount).label("total_amount"),
             func.sum(
                 case(
-                    (
-                        Transaction.reason == TransactionReason.stars,
-                        Transaction.amount,
-                    ),
+                    (Transaction.reason == TransactionReason.stars, amount),
                     else_=0,
                 )
             ).label("stars_total_amount"),
             func.sum(
                 case(
-                    (
-                        Transaction.reason == TransactionReason.premium,
-                        Transaction.amount,
-                    ),
+                    (Transaction.reason == TransactionReason.premium, amount),
                     else_=0,
                 )
             ).label("premium_total_amount"),
@@ -90,6 +88,8 @@ class TransactionService:
         reason: TransactionReason,
         metadata: FTMetadata,
     ) -> Transaction:
+        await balance_migration_service.ensure_migrated(session)
+
         transaction = await self._create_from_tc(
             session=session,
             tc_transaction=tc_transaction,
@@ -130,6 +130,8 @@ class TransactionService:
         Debit and create, in order, every purchase the balance covers. Results are
         aligned with `purchases`. Sending is up to the caller, all in one message.
         """
+        await balance_migration_service.ensure_migrated(session)
+
         for tc_transaction, _ in purchases:
             validate_tc_transaction(tc_transaction)
 
@@ -180,6 +182,7 @@ class TransactionService:
         return await repository.create(
             Transaction(
                 user=user,
+                currency=Currency.usdt,
                 amount=self._amount_with_fee(tc_transaction),
                 recipient=metadata.recipient,
                 recipient_username=metadata.recipient_username,
@@ -191,8 +194,8 @@ class TransactionService:
         )
 
     def _amount_with_fee(self, tc_transaction: TonConnectTransaction) -> float:
-        amount = float(to_amount(tc_transaction.messages[0].amount))
-        return fee_calculator.total_cost(amount)
+        transfer = get_jetton_transfer(tc_transaction.messages[0])
+        return fee_calculator.total_cost(from_usdt_units(transfer.amount))
 
     async def get_chart_data(
         self, session: AsyncSession, user: User
@@ -202,24 +205,19 @@ class TransactionService:
         today = utc_now().date()
         start_date = today - timedelta(days=days_count - 1)
 
+        amount = await self._usdt_amount_expression(session)
         stmt = (
             select(
                 func.date(Transaction.created_at).label("date"),
                 func.sum(
                     case(
-                        (
-                            Transaction.reason == TransactionReason.stars,
-                            Transaction.amount,
-                        ),
+                        (Transaction.reason == TransactionReason.stars, amount),
                         else_=0,
                     )
                 ).label("stars_spend"),
                 func.sum(
                     case(
-                        (
-                            Transaction.reason == TransactionReason.premium,
-                            Transaction.amount,
-                        ),
+                        (Transaction.reason == TransactionReason.premium, amount),
                         else_=0,
                     )
                 ).label("premium_spend"),
@@ -254,6 +252,17 @@ class TransactionService:
             )
 
         return result
+
+    async def _usdt_amount_expression(self, session: AsyncSession):
+        """Transaction amount in USDT, TON ones at the balance migration rate."""
+        migration = await balance_migration_service.get(session)
+        if migration is None:
+            return Transaction.amount
+
+        return case(
+            (Transaction.currency == Currency.ton, Transaction.amount * migration.rate),
+            else_=Transaction.amount,
+        )
 
 
 transaction = TransactionService()

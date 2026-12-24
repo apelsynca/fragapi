@@ -50,6 +50,14 @@ class Settings(BaseSettings):
     BACKOFFICE_USERNAME: str | None = None
     BACKOFFICE_PASSWORD_HASH: str | None = Field(default=None, repr=False)
 
+    USDT_MASTER_ADDRESS: str = "EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs"
+    # TON that always stays on the wallet to pay gas for USDT transfers / swaps
+    WALLET_TON_GAS_RESERVE: float = Field(ge=0, default=3)
+
+    # STON.fi (TON -> USDT swaps)
+    STONFI_API_URL: str = "https://api.ston.fi"
+    STONFI_SLIPPAGE_TOLERANCE: float = Field(gt=0, lt=1, default=0.01)
+
     # User session
     USER_SESSION_TTL: timedelta = timedelta(days=7)
     BOT_LOGIN_SESSION_TTL: timedelta = timedelta(minutes=15)
@@ -91,7 +99,8 @@ class Settings(BaseSettings):
     # Application behaviours
     API_PRICE_MARKUP: float = Field(gt=0, default=0.01)
     API_PAGINATION_MAX_LIMIT: int = 100
-    MIN_TON_DEPOSIT_AMOUNT: float = Field(gt=0, default=0.25)
+    MIN_TON_DEPOSIT_AMOUNT: float = Field(gt=0, default=0.5)
+    MIN_USDT_DEPOSIT_AMOUNT: float = Field(gt=0, default=1)
     MIN_NON_SILENT_AMOUNT: float = 5
     RECIPIENT_CACHE_TIME: timedelta = timedelta(minutes=10)
 

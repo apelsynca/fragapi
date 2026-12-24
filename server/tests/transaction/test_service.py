@@ -5,23 +5,16 @@ from unittest.mock import MagicMock
 import pytest
 from freezegun import freeze_time
 from pytest_mock import MockerFixture
-from ton_core import (
-    Address,
-    Cell,
-    ExternalMessage,
-    begin_cell,
-    cell_to_b64,
-    to_amount,
-    to_nano,
-)
+from ton_core import Address, Cell, ExternalMessage, to_nano
 
-from src.enums import TransactionReason
+from src.balance_migration.service import BalancesNotMigrated
+from src.enums import Currency, TransactionReason
 from src.exceptions import FragRequestValidationError, InsufficientFunds
 from src.fee import fee_calculator
 from src.kit.pagination import PaginationParams
 from src.kit.ton_connect import TonConnectMessage, TonConnectTransaction
 from src.kit.utils import utc_now
-from src.models import User
+from src.models import BalanceMigration, User
 from src.postgres import AsyncSession
 from src.transaction.models import FTMetadata
 from src.transaction.repository import TransactionRepository
@@ -36,8 +29,11 @@ from tests.fixtures.random_objects import (
     get_tc_transaction,
 )
 from tests.fixtures.ton_connect import get_valid_tc_msg
+from tests.fixtures.usdt import MIGRATION_RATE
 
 # NOTE: maybe more tests here
+
+pytestmark = pytest.mark.usefixtures("balances_migrated")
 
 
 @pytest.fixture
@@ -97,9 +93,8 @@ async def test_creates_from_tc_with_valid_data(
     )
 
     assert transaction.user == user
-    assert transaction.amount == fee_calculator.total_cost(
-        float(to_amount(tc_msg.amount))
-    )
+    assert transaction.currency == Currency.usdt
+    assert transaction.amount == fee_calculator.total_cost(5.25)
     assert transaction.recipient == "recipientXrecipient"
     assert transaction.recipient_username == "homocitrus"
     assert transaction.stars_amount == 52
@@ -171,15 +166,7 @@ async def test_creates_in_db(
 async def test_removes_money_from_user_with_fee(
     session: AsyncSession, user: User, amount: float, enqueue_task_mock: MagicMock
 ) -> None:
-    tc_transaction = get_tc_transaction(
-        messages=[
-            TonConnectMessage(
-                address="UQDm89iCT0ax77q5r8aEeTQoxV_tabRqFaSb5popvEnlMO6e",
-                amount=to_nano(amount),
-                payload="te6ccgEBAQEAJwAASgAAAAA1MCBUZWxlZ3JhbSBTdGFycyAKClJlZiN4Z01NbTM3bVY",
-            )
-        ]
-    )
+    tc_transaction = get_tc_transaction(messages=[get_valid_tc_msg(amount=amount)])
 
     user.balance = amount + 100
     await session.flush()
@@ -320,11 +307,6 @@ async def test_bulk_charge_debits_what_balance_covers(
         get_tc_transaction(messages=[get_valid_tc_msg(amount=amount)])
         for amount in (10, 50, 5)
     ]
-    for i, tc_transaction in enumerate(tc_transactions):
-        # Distinct payloads, message hashes are unique.
-        tc_transaction.messages[0].payload = cell_to_b64(
-            begin_cell().store_uint(i, 32).end_cell()
-        )
     user.balance = 20
     await session.flush()
 
@@ -353,6 +335,63 @@ async def test_bulk_charge_debits_what_balance_covers(
 
 
 @pytest.mark.asyncio
+async def test_stats_convert_ton_transactions_at_migration_rate(
+    save_fixture: SaveFixture, session: AsyncSession, user: User
+) -> None:
+    await create_transaction(
+        save_fixture,
+        user=user,
+        ton_transaction=await create_ton_transaction(save_fixture),
+        amount=2,
+        currency=Currency.ton,
+    )
+    await create_transaction(
+        save_fixture,
+        user=user,
+        ton_transaction=await create_ton_transaction(save_fixture),
+        amount=1.5,
+    )
+
+    stats = await transaction_service.get_stats(session=session, user=user)
+
+    assert stats.total_spend == pytest.approx(2 * MIGRATION_RATE + 1.5)
+
+
+@pytest.mark.asyncio
+async def test_send_from_tc_refuses_before_balance_migration(
+    session: AsyncSession,
+    user: User,
+    valid_tc_transaction: TonConnectTransaction,
+    balances_migrated: BalanceMigration,
+    enqueue_task_mock: MagicMock,
+) -> None:
+    await session.delete(balances_migrated)
+    await session.flush()
+    user.balance = 100
+
+    with pytest.raises(BalancesNotMigrated):
+        await transaction_service.send_from_tc(
+            session=session,
+            tc_transaction=valid_tc_transaction,
+            user=user,
+            reason=TransactionReason.stars,
+            metadata=FTMetadata(recipient="", recipient_username=""),
+        )
+
+    with pytest.raises(BalancesNotMigrated):
+        await transaction_service.charge_bulk_from_tc(
+            session=session,
+            user=user,
+            reason=TransactionReason.stars,
+            purchases=[
+                (valid_tc_transaction, FTMetadata(recipient="", recipient_username=""))
+            ],
+        )
+    assert user.balance == 100
+    enqueue_task_mock.assert_not_called()
+
+
+@pytest.mark.asyncio
 async def test_bulk_charge_debits_nothing_if_nothing_is_affordable(
     session: AsyncSession, user: User, enqueue_task_mock: MagicMock
 ) -> None:
@@ -373,3 +412,28 @@ async def test_bulk_charge_debits_nothing_if_nothing_is_affordable(
 
     assert isinstance(results[0], InsufficientFunds)
     assert user.balance == 0
+
+
+@pytest.mark.asyncio
+async def test_create_from_tc_raises_validation_if_not_jetton_transfer(
+    session: AsyncSession, user: User
+) -> None:
+    # a plain TON transfer with a comment, what "ton" payment method gives
+    tc_transaction = get_tc_transaction(
+        messages=[
+            TonConnectMessage(
+                address="UQDm89iCT0ax77q5r8aEeTQoxV_tabRqFaSb5popvEnlMO6e",
+                amount=to_nano(5),
+                payload="te6ccgEBAQEAJwAASgAAAAA1MCBUZWxlZ3JhbSBTdGFycyAKClJlZiN4Z01NbTM3bVY",
+            )
+        ]
+    )
+
+    with pytest.raises(FragRequestValidationError):
+        await transaction_service._create_from_tc(
+            session=session,
+            tc_transaction=tc_transaction,
+            user=user,
+            reason=TransactionReason.stars,
+            metadata=FTMetadata(recipient="", recipient_username=""),
+        )

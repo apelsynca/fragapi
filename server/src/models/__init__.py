@@ -1,6 +1,7 @@
 from src.kit.database.models import Model
 
 from .api_tokens import ApiToken
+from .balance_migrations import BalanceMigration
 from .deposits import Deposit
 from .stars_bulk_purchases import StarsBulkPurchase
 from .telegram_logs_sources import TelegramLogsSource
@@ -11,6 +12,7 @@ from .users import User
 
 __all__ = [
     "ApiToken",
+    "BalanceMigration",
     "Deposit",
     "Model",
     "StarsBulkPurchase",

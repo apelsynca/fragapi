@@ -13,4 +13,4 @@ class BaseUser(Schema):
 
 
 class UserRead(BaseUser):
-    balance: float
+    balance: Annotated[float, Field(description="Balance in USDT")]

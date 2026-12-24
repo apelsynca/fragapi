@@ -1,17 +1,29 @@
+import base64
 from collections.abc import Sequence
 from secrets import token_urlsafe
 
 import structlog
 from sqlalchemy.orm import selectinload
-from ton_core import to_amount, to_nano
+from ton_core import Address, JettonTransferBody, to_amount, to_nano
 
+from src.balance_migration.service import (
+    balance_migration as balance_migration_service,
+)
 from src.config import settings
 from src.deposit.address import is_deposit_address
 from src.deposit.repository import DepositRepository
-from src.deposit.schemas import DepositTonMemoResponse, DepositTonRequestMessage
+from src.deposit.schemas import (
+    DepositTonMemoResponse,
+    DepositTonRequestMessage,
+    DepositUsdtMemoResponse,
+    DepositUsdtRequestMessage,
+)
 from src.deposit.sorting import DepositSortProperty
+from src.deposit.tasks import deposit_convert_ton
 from src.deposit.ton_payload import TonDepositPayload
+from src.enums import Currency
 from src.exceptions import BadRequest, FragError, ResourceNotFound
+from src.kit.jetton import from_usdt_units, to_usdt_units
 from src.kit.pagination import PaginationParams
 from src.kit.sorting import Sorting
 from src.logging import Logger
@@ -19,8 +31,12 @@ from src.models import Deposit, TonTransaction, User
 from src.models.deposits import DepositStatus
 from src.postgres import AsyncSession
 from src.telegram_log.deposit import enqueue_new_deposit_admin_log_task
+from src.worker import enqueue_task
 
 log: Logger = structlog.get_logger()
+
+USDT_DEPOSIT_FORWARD_AMOUNT = 1  # nano TON
+USDT_DEPOSIT_TON_AMOUNT = to_nano("0.05")
 
 
 class DepositService:
@@ -50,7 +66,9 @@ class DepositService:
     async def create_ton(
         self, session: AsyncSession, user: User, amount: float
     ) -> DepositTonRequestMessage:
-        deposit = await self.create(session=session, user=user, amount=amount)
+        deposit = await self.create(
+            session=session, user=user, amount=amount, currency=Currency.ton
+        )
 
         return DepositTonRequestMessage(
             address=settings.TON_ADDRESS,
@@ -61,9 +79,49 @@ class DepositService:
     async def create_ton_memo(
         self, session: AsyncSession, user: User, amount: float
     ) -> DepositTonMemoResponse:
-        deposit = await self.create(session=session, user=user, amount=amount)
+        deposit = await self.create(
+            session=session, user=user, amount=amount, currency=Currency.ton
+        )
 
         return DepositTonMemoResponse(
+            address=settings.TON_ADDRESS,
+            amount=deposit.amount,
+            memo=TonDepositPayload(ref_hash=deposit.hash).get_memo(),
+        )
+
+    async def create_usdt(
+        self, session: AsyncSession, user: User, amount: float
+    ) -> DepositUsdtRequestMessage:
+        deposit = await self.create(
+            session=session, user=user, amount=amount, currency=Currency.usdt
+        )
+        units = to_usdt_units(deposit.amount)
+
+        transfer_body = JettonTransferBody(
+            destination=Address(settings.TON_ADDRESS),
+            jetton_amount=units,
+            # notification (and so the deposit) needs a non-zero forward amount
+            forward_amount=USDT_DEPOSIT_FORWARD_AMOUNT,
+            forward_payload=TonDepositPayload(ref_hash=deposit.hash).get_cell(),
+        )
+
+        return DepositUsdtRequestMessage(
+            jetton_master_address=settings.USDT_MASTER_ADDRESS,
+            destination=settings.TON_ADDRESS,
+            amount=str(units),
+            ton_amount=str(USDT_DEPOSIT_TON_AMOUNT),
+            payload=base64.b64encode(transfer_body.serialize().to_boc()).decode(),
+        )
+
+    async def create_usdt_memo(
+        self, session: AsyncSession, user: User, amount: float
+    ) -> DepositUsdtMemoResponse:
+        deposit = await self.create(
+            session=session, user=user, amount=amount, currency=Currency.usdt
+        )
+
+        return DepositUsdtMemoResponse(
+            jetton_master_address=settings.USDT_MASTER_ADDRESS,
             address=settings.TON_ADDRESS,
             amount=deposit.amount,
             memo=TonDepositPayload(ref_hash=deposit.hash).get_memo(),
@@ -74,20 +132,36 @@ class DepositService:
         session: AsyncSession,
         user: User,
         amount: float,
+        currency: Currency,
     ) -> Deposit:
-        if amount < settings.MIN_TON_DEPOSIT_AMOUNT:
+        await balance_migration_service.ensure_migrated(session)
+
+        min_amount = (
+            settings.MIN_TON_DEPOSIT_AMOUNT
+            if currency == Currency.ton
+            else settings.MIN_USDT_DEPOSIT_AMOUNT
+        )
+        if amount < min_amount:
             raise BadRequest(
-                f"Minimal deposit amount is {settings.MIN_TON_DEPOSIT_AMOUNT}"
+                f"Minimal {currency.value.upper()} deposit amount is {min_amount}"
             )
+
+        if currency == Currency.usdt:
+            # jetton amounts have 6 decimals, the rest could never match
+            amount = from_usdt_units(to_usdt_units(amount))
 
         repository = DepositRepository.from_session(session)
         deposit = await repository.create(
-            Deposit(user=user, amount=amount, hash=token_urlsafe(14)), flush=True
+            Deposit(
+                user=user, currency=currency, amount=amount, hash=token_urlsafe(14)
+            ),
+            flush=True,
         )
 
         log.info(
             "deposit.created",
             amount=deposit.amount,
+            currency=deposit.currency,
             hash=deposit.hash,
             user_id=deposit.user_id,
         )
@@ -97,17 +171,9 @@ class DepositService:
     async def complete_ton(
         self, session: AsyncSession, transaction: TonTransaction, ref_hash: str
     ) -> None:
-        repository = DepositRepository.from_session(session)
-        deposit = await repository.get_by_hash(hash=ref_hash)
-
-        if deposit is None:
-            raise ResourceNotFound("Deposit not found")
-
-        if deposit.status == DepositStatus.completed:
-            raise FragError("Status is wrong")
-
-        if deposit.ton_transaction is not None:
-            raise FragError("Deposit already has transaction")
+        deposit = await self._get_completable(
+            session=session, ref_hash=ref_hash, currency=Currency.ton
+        )
 
         if not is_deposit_address(transaction.to_address):
             raise BadRequest("Transaction destination is not the deposit wallet")
@@ -117,15 +183,79 @@ class DepositService:
             raise BadRequest("Deposit amount and transaction amount is different")
 
         deposit.ton_transaction = transaction
-        deposit.status = DepositStatus.completed
 
-        deposit.user.balance += transaction_amount
+        if not await balance_migration_service.is_migrated(session):
+            # A deposit requested before the migration, balance is still in TON
+            # and this TON gets swapped together with the wallet.
+            await self._credit(session, deposit=deposit, amount=transaction_amount)
+            return
+
+        deposit.status = DepositStatus.converting
+        log.info(
+            "deposit.converting",
+            user_id=deposit.user_id,
+            hash=deposit.hash,
+            transaction_amount=transaction_amount,
+        )
+        enqueue_task(deposit_convert_ton, deposit_id=deposit.id)
+
+    async def complete_usdt(
+        self,
+        session: AsyncSession,
+        transaction: TonTransaction,
+        ref_hash: str,
+        usdt_units: int,
+    ) -> None:
+        deposit = await self._get_completable(
+            session=session, ref_hash=ref_hash, currency=Currency.usdt
+        )
+
+        if not is_deposit_address(transaction.to_address):
+            raise BadRequest("Transaction destination is not the deposit wallet")
+
+        if to_usdt_units(deposit.amount) != usdt_units:
+            raise BadRequest("Deposit amount and jetton transfer amount is different")
+
+        deposit.ton_transaction = transaction
+        await self._credit(session, deposit=deposit, amount=from_usdt_units(usdt_units))
+
+    async def _get_completable(
+        self, session: AsyncSession, ref_hash: str, currency: Currency
+    ) -> Deposit:
+        repository = DepositRepository.from_session(session)
+        deposit = await repository.get_by_hash(hash=ref_hash)
+
+        if deposit is None:
+            raise ResourceNotFound("Deposit not found")
+
+        if deposit.status in (DepositStatus.completed, DepositStatus.converting):
+            raise FragError("Status is wrong")
+
+        if deposit.ton_transaction is not None:
+            raise FragError("Deposit already has transaction")
+
+        if deposit.currency != currency:
+            raise BadRequest(
+                f"Deposit is in {deposit.currency.value}, not {currency.value}"
+            )
+
+        return deposit
+
+    async def _credit(
+        self, session: AsyncSession, deposit: Deposit, amount: float
+    ) -> None:
+        await session.refresh(deposit.user, with_for_update=True)
+        deposit.status = DepositStatus.completed
+        if deposit.currency == Currency.usdt:
+            deposit.credited_amount = amount
+        deposit.user.balance += amount
 
         log.info(
             "deposit.completed",
             user_id=deposit.user_id,
             hash=deposit.hash,
-            transaction_amount=transaction_amount,
+            currency=deposit.currency,
+            credited_amount=amount,
         )
 
         enqueue_new_deposit_admin_log_task(deposit=deposit)

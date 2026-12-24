@@ -27,7 +27,7 @@ class User(TimestampedModel):
     signup_campaign: Mapped[str | None]
     signup_referrer: Mapped[str | None]
 
-    balance: Mapped[float] = mapped_column(default=0)
+    balance: Mapped[float] = mapped_column(default=0)  # USDT
     role: Mapped[UserRole] = mapped_column(default=UserRole.USER)
 
     transactions: Mapped[list["Transaction"]] = relationship(back_populates="user")

@@ -5,12 +5,13 @@ import pytest
 from pytest_mock import MockerFixture
 from pytonapi.exceptions import TONAPIBadRequestError, TONAPINotFoundError
 from pytonapi.rest import TonapiRestClient
-from ton_core import Address
+from ton_core import Address, TextCommentBody, begin_cell
 
 from src.config import settings
 from src.deposit.service import DepositService
 from src.deposit.ton_payload import TonDepositPayload
 from src.exceptions import BadRequest, FragError, ResourceNotFound
+from src.kit.jetton import JETTON_TRANSFER_NOTIFICATION_OP
 from src.logging import Logger
 from src.models import TonTransaction
 from src.postgres import AsyncSession
@@ -312,3 +313,95 @@ async def test_if_wrong_comment_hash_resolve_logs_and_returns(
         "tonapi.process_webhook_acc_tx transaction with unresolved payload hash",
         account_id=valid_webhook_message.account_id,
     )
+
+
+def get_jetton_notify_raw_body(amount: int, comment: str, *, in_ref: bool) -> str:
+    comment_cell = TextCommentBody(comment).serialize()
+    builder = (
+        begin_cell()
+        .store_uint(JETTON_TRANSFER_NOTIFICATION_OP, 32)
+        .store_uint(0, 64)
+        .store_coins(amount)
+        .store_address(Address("UQDljKm7IVGJ8BhR50rnCEJ9nu7QPyJkX_MzF9u1PKSn2U9f"))
+    )
+    if in_ref:
+        builder.store_bit(1).store_ref(comment_cell)
+    else:
+        builder.store_bit(0).store_slice(comment_cell.begin_parse())
+    return builder.end_cell().to_boc().hex()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("in_ref", [True, False])
+async def test_usdt_jetton_notify_completes_usdt_deposit(
+    save_fixture: SaveFixture,
+    deposit_service: MagicMock,
+    session: AsyncSession,
+    tonapi_rest_client_mock: MagicMock,
+    transaction_service_mock: MagicMock,
+    usdt_jetton_wallet_address: Address,
+    in_ref: bool,
+) -> None:
+    ref_hash = token_urlsafe(12)
+    usual_transaction = await create_ton_transaction(
+        save_fixture, amount=0, message_hash=""
+    )
+    transaction_service_mock.create_as_tonapi_internal.return_value = usual_transaction
+
+    tonapi_tx_mock = create_tonapi_transaction_mock(
+        source_address_raw=usdt_jetton_wallet_address.to_str(is_user_friendly=False),
+        destination_address_raw=WALLET_RAW,
+        account_address_raw=WALLET_RAW,
+        body_op_name="jetton_notify",
+        raw_body=get_jetton_notify_raw_body(
+            12_500_000, TonDepositPayload(ref_hash).get_memo(), in_ref=in_ref
+        ),
+    )
+    tonapi_rest_client_mock.blockchain.get_transaction.return_value = tonapi_tx_mock
+
+    await tonapi_service.process_webhook_acc_tx(
+        session=session,
+        webhook_message=get_webhook_message(account_id=WALLET_RAW),
+    )
+
+    deposit_service.complete_usdt.assert_called_once_with(
+        session=session,
+        transaction=usual_transaction,
+        ref_hash=ref_hash,
+        usdt_units=12_500_000,
+    )
+    deposit_service.complete_ton.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_jetton_notify_from_other_jetton_wallet_is_ignored(
+    save_fixture: SaveFixture,
+    deposit_service: MagicMock,
+    session: AsyncSession,
+    tonapi_rest_client_mock: MagicMock,
+    transaction_service_mock: MagicMock,
+) -> None:
+    transaction_service_mock.create_as_tonapi_internal.return_value = (
+        await create_ton_transaction(save_fixture, amount=0, message_hash="")
+    )
+    # e.g. a fake jetton, or anyone just sending a notification-looking message
+    tonapi_tx_mock = create_tonapi_transaction_mock(
+        source_address_raw=Address(
+            "UQBKDU9Ws58AyUg32EFMliW2eTNloL6wKXcWnZu-hZMiN-Do"
+        ).to_str(is_user_friendly=False),
+        destination_address_raw=WALLET_RAW,
+        account_address_raw=WALLET_RAW,
+        body_op_name="jetton_notify",
+        raw_body=get_jetton_notify_raw_body(
+            12_500_000, TonDepositPayload("whatever").get_memo(), in_ref=True
+        ),
+    )
+    tonapi_rest_client_mock.blockchain.get_transaction.return_value = tonapi_tx_mock
+
+    await tonapi_service.process_webhook_acc_tx(
+        session=session,
+        webhook_message=get_webhook_message(account_id=WALLET_RAW),
+    )
+
+    deposit_service.complete_usdt.assert_not_called()
+    deposit_service.complete_ton.assert_not_called()

@@ -75,7 +75,7 @@ async def dashboard(
     page: Annotated[int, Query(ge=1, le=100000000)] = 1,
 ) -> Response:
     stats = await get_snapshot(session)
-    activity = await daily_activity(session, stats.as_of, int(days))
+    activity = await daily_activity(session, stats, int(days))
     leaders = await rank_users(session, stats, period, page)
     return templates.TemplateResponse(
         request,

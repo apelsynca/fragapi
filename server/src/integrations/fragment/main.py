@@ -6,6 +6,7 @@ from src.integrations.fragment.rest_client import FragmentRestClient
 from src.integrations.fragment.types import BuyLink, BuyRequest, RecipientData
 
 type MonthsAmount = Literal[3, 6, 12]
+type PaymentMethod = Literal["ton", "usdt"]
 
 
 class Fragment:
@@ -48,7 +49,11 @@ class Fragment:
         return RecipientData.model_validate(data)
 
     async def init_buy_stars_request(
-        self, recipient: str, quantity: int, *, payment_method: Literal["ton"] = "ton"
+        self,
+        recipient: str,
+        quantity: int,
+        *,
+        payment_method: PaymentMethod = "usdt",
     ) -> BuyRequest:
         client = self.get_client()
 
@@ -88,7 +93,7 @@ class Fragment:
         recipient: str,
         months: MonthsAmount,
         *,
-        payment_method: Literal["ton"] = "ton",
+        payment_method: PaymentMethod = "usdt",
     ) -> BuyRequest:
         client = self.get_client()
 

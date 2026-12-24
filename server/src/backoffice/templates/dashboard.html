@@ -16,15 +16,15 @@
   </div>
   <div class="overview">
     <dl class="panel metrics">
-      {{ metric('Volume today', '{:,.2f}'.format(stats.today_volume), 'TON') }}
-      {{ metric('Deposits today', '{:,.2f}'.format(stats.today_deposits), 'TON') }}
+      {{ metric('Volume today', '{:,.2f}'.format(stats.today_volume), stats.currency) }}
+      {{ metric('Deposits today', '{:,.2f}'.format(stats.today_deposits), stats.currency) }}
       {{ metric('New users today', '{:,}'.format(stats.new_users)) }}
-      {{ metric('All-time volume', '{:,.2f}'.format(stats.total_volume), 'TON') }}
-      {{ metric('All-time deposits', '{:,.2f}'.format(stats.total_deposits), 'TON') }}
+      {{ metric('All-time volume', '{:,.2f}'.format(stats.total_volume), stats.currency) }}
+      {{ metric('All-time deposits', '{:,.2f}'.format(stats.total_deposits), stats.currency) }}
       {{ metric('Total users', '{:,}'.format(stats.total_users)) }}
     </dl>
     <dl class="panel balance">
-      {{ metric('Total balance', '{:,.2f}'.format(stats.total_balance), 'TON') }}
+      {{ metric('Total balance', '{:,.2f}'.format(stats.total_balance), stats.currency) }}
     </dl>
   </div>
   <p>Volume includes fees and purchases not yet sent. Each day starts at 00:00 UTC.</p>
@@ -45,9 +45,9 @@
           <tr>
             <th>#</th><th>User</th>
             {% if balances %}
-              <th aria-sort="descending">Balance (TON) ↓</th>
+              <th aria-sort="descending">Balance ({{ stats.currency }}) ↓</th>
             {% else %}
-              <th>Transactions</th><th aria-sort="descending">Volume (TON) ↓</th><th>Share</th>
+              <th>Transactions</th><th aria-sort="descending">Volume ({{ stats.currency }}) ↓</th><th>Share</th>
             {% endif %}
           </tr>
         </thead>

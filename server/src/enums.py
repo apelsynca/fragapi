@@ -31,3 +31,8 @@ class BulkPurchaseStatus(StrEnum):
     pending = "pending"  # waiting to resolve recipients, nothing charged
     charged = "charged"  # items debited, waiting for the wallet send
     done = "done"
+
+
+class Currency(StrEnum):
+    ton = "ton"
+    usdt = "usdt"

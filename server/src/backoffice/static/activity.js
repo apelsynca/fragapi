@@ -44,7 +44,7 @@ const chart = new Chart(canvas, {
             const { label, count } = series[datasetIndex];
             const n = days[dataIndex][count];
             const noun = count === 'deposit_count' ? 'deposit' : 'purchase';
-            return ` ${label}: ${amount.format(raw)} TON (${n} ${noun}${n === 1 ? '' : 's'})`;
+            return ` ${label}: ${amount.format(raw)} ${canvas.dataset.currency} (${n} ${noun}${n === 1 ? '' : 's'})`;
           },
         },
       },

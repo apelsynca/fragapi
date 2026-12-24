@@ -2,8 +2,10 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Literal
 
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 
+from src.balance_migration.service import balance_migration
+from src.enums import Currency
 from src.kit.utils import utc_now
 from src.models import Deposit, Transaction, User
 from src.models.deposits import DepositStatus
@@ -20,6 +22,23 @@ class Snapshot:
     new_users: int
     total_users: int
     total_balance: float
+    migration_rate: float | None
+
+    @property
+    def currency(self) -> str:
+        return "USDT" if self.migration_rate is not None else "TON"
+
+
+def _amount(model: type[Transaction] | type[Deposit], rate: float | None):
+    if rate is None:
+        return model.amount
+    if model is Deposit:
+        # Legacy TON credits predate the USDT credited_amount field.
+        return func.coalesce(Deposit.credited_amount, Deposit.amount * rate)
+    return case(
+        (Transaction.currency == Currency.ton, Transaction.amount * rate),
+        else_=Transaction.amount,
+    )
 
 
 async def get_snapshot(session: AsyncSession) -> Snapshot:
@@ -27,9 +46,12 @@ async def get_snapshot(session: AsyncSession) -> Snapshot:
     start = now.replace(hour=0, minute=0, second=0, microsecond=0)
     end = start + timedelta(days=1)
 
+    migration = await balance_migration.get(session)
+    rate = migration.rate if migration else None
+
     # Match the daily report: all created purchases, but only completed deposits.
     async def totals(model: type[Transaction] | type[Deposit]) -> tuple[float, float]:
-        amount = func.sum(model.amount)
+        amount = func.sum(_amount(model, rate))
         today = amount.filter(model.created_at >= start, model.created_at < end)
         query = select(func.coalesce(today, 0), func.coalesce(amount, 0))
         if model is Deposit:
@@ -57,6 +79,7 @@ async def get_snapshot(session: AsyncSession) -> Snapshot:
         new_users,
         total_users,
         total_balance,
+        rate,
     )
 
 
@@ -70,15 +93,17 @@ class DailyActivity:
 
 
 async def daily_activity(
-    session: AsyncSession, as_of: datetime, days: int
+    session: AsyncSession, stats: Snapshot, days: int
 ) -> list[DailyActivity]:
-    end = as_of.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)
+    end = stats.as_of.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(
+        days=1
+    )
     start = end - timedelta(days=days)
 
     async def grouped(model: type[Transaction] | type[Deposit]):
         day = func.date(func.timezone("UTC", model.created_at))
         query = (
-            select(day, func.sum(model.amount), func.count())
+            select(day, func.sum(_amount(model, stats.migration_rate)), func.count())
             .where(model.created_at >= start, model.created_at < end)
             .group_by(day)
         )
@@ -131,7 +156,7 @@ async def rank_users(
         return [RankedUser(rank, user) for rank, user in enumerate(users, offset + 1)]
 
     total = stats.total_volume
-    volume = func.sum(Transaction.amount).label("volume")
+    volume = func.sum(_amount(Transaction, stats.migration_rate)).label("volume")
     grouped = select(
         Transaction.user_id, func.count().label("purchases"), volume
     ).group_by(Transaction.user_id)

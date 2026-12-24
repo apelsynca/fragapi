@@ -5,7 +5,7 @@ from uuid import UUID
 from sqlalchemy import DateTime, Enum, ForeignKey
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from src.enums import TransactionReason
+from src.enums import Currency, TransactionReason
 from src.kit.database.models import RecordModel
 
 if TYPE_CHECKING:
@@ -21,7 +21,10 @@ class Transaction(RecordModel):
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
     user: Mapped["User"] = relationship("User", back_populates="transactions")
 
-    amount: Mapped[float]  # amount in GRAM with fee
+    currency: Mapped[Currency] = mapped_column(
+        Enum(Currency, native_enum=False), default=Currency.usdt
+    )
+    amount: Mapped[float]  # amount in `currency` with fee
     recipient: Mapped[str]  # later can be nullable
     recipient_username: Mapped[str]  # later can be nullable
 

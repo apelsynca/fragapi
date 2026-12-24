@@ -1,8 +1,7 @@
-from ton_core import to_amount
-
 from src.bot import custom_emoji
 from src.config import settings
 from src.enums import TransactionReason
+from src.fee import fee_calculator
 from src.models import TelegramLogsSource, Transaction
 from src.telegram_log.tasks import admin_telegram_notification_send, telegram_log_send
 from src.worker import enqueue_task
@@ -13,7 +12,7 @@ BULK_LINES_PER_MESSAGE = 50
 USER_TELEGRAM_LOG_TEXT = (
     "{head_emoji} <b>Новая транзакция</b>\n\n"
     "Тип: {reason}\n"
-    f"Сумма: <b>{{amount:.4f}} {custom_emoji.GRAM.html}</b>\n\n"
+    "Сумма: <b>{amount:.4f} USDT</b>\n\n"
     "Юзернейм получателя: @{username}\n"
     "Payload: {value}"
 )
@@ -49,8 +48,7 @@ ADMIN_TELEGRAM_TRANSACTION_TITLE_TEMPLATE = (
 ADMIN_TELEGRAM_TRANSACTION_TEXT = (
     "{head_emoji} <b>New {head_title_url}</b>\n\n"
     "User: {user_field}\n"
-    f"Amount: <b>{{amount:.4f}} {custom_emoji.GRAM.html}</b> "
-    f"<i>+{{fee_amount:.5f}} {custom_emoji.GRAM.html}</i>\n\n"
+    "Amount: <b>{amount:.4f} USDT</b> <i>+{fee_amount:.5f} USDT</i>\n\n"
     "To username: <i>{username}</i>\n"
     "Payload: <i>{value_str}</i>"
 )
@@ -64,8 +62,8 @@ def enqueue_transaction_admin_log_task(transaction: Transaction):
     elif transaction.stars_amount:
         value_str = f"{transaction.stars_amount} stars"
 
-    fee_amount = transaction.amount - float(
-        to_amount(transaction.ton_transaction.nano_amount)
+    fee_amount = transaction.amount - fee_calculator.approx_before_fees(
+        transaction.amount
     )
 
     head_title_url = (
@@ -97,7 +95,7 @@ USER_TELEGRAM_BULK_LOG_TEXT = (
     "{head_emoji} <b>Новая транзакция</b>\n\n"
     "Тип: {reason}\n"
     "Покупок: <b>{count}</b>\n"
-    f"Сумма: <b>{{amount:.4f}} {custom_emoji.GRAM.html}</b>\n"
+    "Сумма: <b>{amount:.4f} USDT</b>\n"
     "{total_field}\n"
     "Получатели:\n"
     "<blockquote>{recipients}</blockquote>"
@@ -153,8 +151,8 @@ def enqueue_bulk_transaction_telegram_log_tasks(
 ADMIN_TELEGRAM_BULK_TRANSACTION_TEXT = (
     "{head_emoji} <b>New bulk {head_title_url}</b> · {count} purchases\n\n"
     "User: {user_field}\n"
-    f"Amount: <b>{{amount:.4f}} {custom_emoji.GRAM.html}</b> "
-    f"<i>+{{fee_amount:.5f}} {custom_emoji.GRAM.html}</i>\n"
+    "Amount: <b>{amount:.4f} USDT</b> "
+    "<i>+{fee_amount:.5f} USDT</i>\n"
     "{total_field}\n"
     "Recipients:\n"
     "<blockquote>{recipients}</blockquote>"
@@ -171,7 +169,7 @@ def enqueue_bulk_transaction_admin_log_tasks(transactions: list[Transaction]) ->
     head_emoji = _get_head_emoji(first.reason)
     amount = sum(t.amount for t in transactions)
     fee_amount = amount - sum(
-        float(to_amount(t.ton_transaction.nano_amount)) for t in transactions
+        fee_calculator.approx_before_fees(t.amount) for t in transactions
     )
     stars_total = sum(t.stars_amount or 0 for t in transactions)
     chunks = _recipient_chunks(

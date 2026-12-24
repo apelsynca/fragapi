@@ -3,7 +3,7 @@ import re
 from typing import Self
 
 from pytonapi.rest.models import Transaction as TonAPITransaction
-from ton_core import begin_cell
+from ton_core import Cell, begin_cell
 
 
 class TonDepositPayload:
@@ -13,14 +13,16 @@ class TonDepositPayload:
     def __init__(self, ref_hash: str) -> None:
         self.ref_hash = ref_hash
 
-    def get_base64(self) -> str:
-        payload_cell = (
+    def get_cell(self) -> Cell:
+        return (
             begin_cell()
             .store_uint(0, 32)
             .store_snake_string(self.COMMENT_TEMPLATE.format(self.ref_hash))
             .end_cell()
         )
-        payload_boc = payload_cell.to_boc()
+
+    def get_base64(self) -> str:
+        payload_boc = self.get_cell().to_boc()
         return base64.b64encode(payload_boc).decode("utf-8")
 
     def get_memo(self) -> str:
@@ -39,6 +41,10 @@ class TonDepositPayload:
             raise ValueError("op name is not text_comment")
 
         text = tonapi_transaction.in_msg.decoded_body.get("text", None)
+        return cls.from_comment(text)
+
+    @classmethod
+    def from_comment(cls, text: str | None) -> Self:
         if not isinstance(text, str) or not text:  # string + non-empty
             raise ValueError("no comment text")
 

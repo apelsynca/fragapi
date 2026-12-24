@@ -3,7 +3,6 @@ from unittest.mock import MagicMock
 
 import pytest
 from pytest_mock import MockerFixture
-from ton_core import begin_cell, cell_to_b64
 
 from src.enums import BulkPurchaseStatus
 from src.integrations.fragment.exceptions import FragmentAPIUsersNotFound
@@ -15,8 +14,10 @@ from src.stars.schemas import BulkBuyStars, BuyStars
 from src.stars.service import stars as stars_service
 from src.stars.tasks import stars_bulk_purchase_process
 from tests.fixtures.random_objects import get_tc_transaction
-from tests.fixtures.ton_connect import get_valid_tc_msg
+from tests.fixtures.ton_connect import get_usdt_transfer_payload, get_valid_tc_msg
 from tests.fixtures.worker import FakeWalletManager
+
+pytestmark = pytest.mark.usefixtures("balances_migrated")
 
 FOUND = RecipientData(
     ok=True,
@@ -44,7 +45,7 @@ def enqueue_task_mock(mocker: MockerFixture) -> MagicMock:
 def _buy_link(i: int) -> BuyLink:
     msg = get_valid_tc_msg(amount=1)
     # Distinct payloads, message hashes are unique.
-    msg.payload = cell_to_b64(begin_cell().store_uint(i, 32).end_cell())
+    msg.payload = get_usdt_transfer_payload(1, f"Ref#{i}")
     return BuyLink(transaction=get_tc_transaction(messages=[msg]), ok=True)
 
 

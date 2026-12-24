@@ -17,6 +17,7 @@ from redis.exceptions import ConnectionError
 from src.app import create_app
 from src.backoffice.auth import COOKIE
 from src.config import Environment, settings
+from src.enums import Currency
 from src.kit.utils import utc_now
 from src.models import Deposit, User
 from src.models.deposits import DepositStatus
@@ -344,3 +345,36 @@ async def test_daily_deposits(
     assert days[-1]["date"] == "2026-03-10"
     assert len(chart_days(await office.get(BASE + "?days=90"))) == 90
     assert (await office.get(BASE + "?days=365")).status_code == 422
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("balances_migrated")
+async def test_dashboard_uses_usdt_after_migration(
+    office: httpx.AsyncClient, save_fixture: SaveFixture, user: User
+) -> None:
+    for currency, amount in [(Currency.ton, 4), (Currency.usdt, 1)]:
+        await create_transaction(
+            save_fixture,
+            user,
+            await create_ton_transaction(save_fixture),
+            currency=currency,
+            amount=amount,
+        )
+    for i, credit in enumerate([None, 7.5]):
+        await save_fixture(
+            Deposit(
+                user=user,
+                hash=str(i),
+                amount=4,
+                currency=Currency.ton,
+                credited_amount=credit,
+                status=DepositStatus.completed,
+            )
+        )
+    await sign_in(office)
+    page = await office.get(BASE)
+    # Fixture rate is 1.25. Only legacy TON amounts need conversion.
+    assert "All-time volume</dt><dd>6.00 <small>USDT" in page.text
+    assert "All-time deposits</dt><dd>12.50 <small>USDT" in page.text
+    assert "<strong>6.00</strong>" in page.text
+    assert chart_days(page)[-1]["deposits"] == 12.5
