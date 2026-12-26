@@ -70,6 +70,16 @@ For each purchase, including each successful bulk item, FragAPI adds a **0.03 US
 
 The purchase response's `amount` is the USDT taken from `balance`. In [`GET /v1/transactions`](/en/docs/api/transactions/list_transactions), `commissionFromOwed` shows the separate USDT debit from `owedBalance`. Check each row's `currency` before adding amounts: older purchases may be in GRAM (`ton`).
 
+### Balance and withdrawals
+
+Funds deposited into your FragAPI balance are intended for purchasing services within FragAPI.
+
+Balance withdrawals are available **only in Telegram Stars**.
+
+Withdrawals to TON wallets, transfers between FragAPI accounts, and refunds of unused balances are not supported.
+
+Please keep this in mind when topping up your balance.
+
 ## Deposits on TON
 
 **TON** is the network. **GRAM** is its native coin. The API still uses `ton` in currency codes and deposit paths, and `tonAmount` for gas. One GRAM equals 1,000,000,000 nanoGRAM.

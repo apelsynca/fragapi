@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useServerFn } from '@tanstack/react-start'
 import { CHAIN, useTonConnectUI, useTonWallet } from '@tonconnect/ui-react'
-import { LoaderIcon } from 'lucide-react'
+import { InfoIcon, LoaderIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import GramQuote from './GramQuote'
 import { Button } from '../ui/button'
@@ -178,6 +178,10 @@ export default function BalanceTopUp() {
             </div>
           </Field>
         </FieldGroup>
+        <p className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+          <InfoIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+          {m.deposit_withdrawal_notice()}
+        </p>
         <DialogFooter>
           <DialogClose asChild>
             <Button disabled={loading} variant="outline">
