@@ -11,9 +11,11 @@
     <div class="brand"><span class="mark" aria-hidden="true">F</span>FragAPI <span>Backoffice</span></div>
     {% block actions %}
       {% set overview = url_for('backoffice:dashboard').path %}
+      {% set credits = url_for('backoffice:credits').path %}
       <nav class="admin-nav" aria-label="Backoffice">
         <a href="{{ overview }}" {% if request.url.path == overview %}aria-current="page"{% endif %}>Overview</a>
-        <a href="{{ url_for('backoffice:recovery').path }}" {% if request.url.path != overview %}aria-current="page"{% endif %}>Balance recovery</a>
+        <a href="{{ url_for('backoffice:recovery').path }}" {% if request.url.path != overview and not request.url.path.startswith(credits) %}aria-current="page"{% endif %}>Balance recovery</a>
+        <a href="{{ credits }}" {% if request.url.path.startswith(credits) %}aria-current="page"{% endif %}>Add balance</a>
         <form action="{{ url_for('backoffice:logout').path }}" method="post">
           <input type="hidden" name="csrf" value="{{ csrf }}">
           <button>Sign out</button>

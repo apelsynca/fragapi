@@ -52,6 +52,7 @@
               <th scope="row">
                 <a href="{% if row.user.username %}https://t.me/{{ row.user.username|urlencode }}{% else %}tg://user?id={{ row.user.id }}{% endif %}" target="_blank" rel="noopener noreferrer">{{ row.user.full_name }}</a>
                 <small>{% if row.user.username %}@{{ row.user.username }}{% else %}ID {{ row.user.id }}{% endif %}</small>
+                {% if stats.currency == 'USDT' %}<a class="action" href="{{ url_for('backoffice:credits').path }}?user_id={{ row.user.id }}">Add balance</a>{% endif %}
               </th>
               {% if balances %}
                 <td><strong>{{ '{:,.2f}'.format(row.user.balance) }}</strong></td>

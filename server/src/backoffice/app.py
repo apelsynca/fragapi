@@ -8,7 +8,7 @@ from fastapi.staticfiles import StaticFiles
 from redis.exceptions import RedisError
 from starlette.middleware.base import RequestResponseEndpoint
 
-from src.backoffice import auth, bulk, recovery
+from src.backoffice import auth, bulk, credits, recovery
 from src.backoffice.stats import (
     PAGE_SIZE,
     Ranking,
@@ -21,6 +21,7 @@ from src.postgres import AsyncSession, get_db_session
 
 protected = APIRouter(dependencies=[Depends(auth.require_admin)])
 protected.include_router(bulk.router)
+protected.include_router(credits.router)
 protected.include_router(recovery.router)
 
 

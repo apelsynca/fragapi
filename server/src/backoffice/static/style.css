@@ -148,6 +148,8 @@ td[colspan] { text-align: center; padding: 32px; }
 #accounts tbody th { white-space: normal; min-width: 180px; overflow-wrap: anywhere; }
 #accounts nav, .controls, .transfer { flex-wrap: wrap; }
 .controls { gap: 8px; }
+.credit-fields { align-items: flex-end; gap: 16px; }
+.credit-fields label { display: grid; gap: 8px; min-width: 0; color: var(--secondary); }
 .controls input { max-width: 100%; background: var(--canvas); }
 .controls input[type=search] { width: 225px; }
 .primary { background: var(--accent); color: var(--canvas); font-weight: 500; height: auto; min-height: 36px; }
@@ -161,7 +163,7 @@ td[colspan] { text-align: center; padding: 32px; }
 .overview-heading h1 { overflow-wrap: anywhere; }
 @media (max-width: 680px) {
   header .wrap { height: auto; padding-block: 12px; flex-wrap: wrap; }
-  .admin-nav { width: 100%; justify-content: space-between; gap: 4px; font-size: 13px; }
+  .admin-nav { width: 100%; flex-wrap: wrap; justify-content: space-between; gap: 8px; font-size: 13px; }
   .admin-nav button { padding: 0 8px; }
   .recovery-metrics { grid-template-columns: minmax(0, 1fr); }
   .recovery-note { padding: 16px; }

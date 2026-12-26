@@ -22,7 +22,7 @@ from src.balance_recovery.service import apply_recovery
 from src.config import Environment, settings
 from src.enums import Currency
 from src.kit.utils import utc_now
-from src.models import BalanceRestoration, Deposit, User
+from src.models import BalanceCredit, BalanceRestoration, Deposit, User
 from src.models.deposits import DepositStatus
 from src.postgres import AsyncSession
 from tests.fixtures.database import SaveFixture
@@ -832,3 +832,70 @@ async def test_review_reconciles_service_fees(recovery_office, session, save_fix
     await session.flush()
     page = await recovery_office.get(ALICE + "/review")
     assert "does not reconcile" in page.text
+
+
+CREDITS = BASE + "credits"
+
+
+@pytest.mark.asyncio
+async def test_credit_access_and_migration(office):
+    assert (await office.get(CREDITS)).headers["location"] == LOGIN
+    for action in ("preview", "confirm"):
+        assert (await office.post(f"{CREDITS}/{action}")).headers["location"] == LOGIN
+    await sign_in(office)
+    form = {"csrf": csrf(await office.get(CREDITS)), "user_id": "101", "amount": "1"}
+    assert (await office.post(CREDITS + "/preview", data=form)).status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_credit_receipt_and_retry(recovery_office, session):
+    office = recovery_office
+    assert f"{CREDITS}?user_id=103" in (await office.get(BASE + "?period=balance")).text
+    page = await office.get(CREDITS + "?user_id=101")
+    assert 'value="101"' in page.text
+    form = {"csrf": csrf(page), "user_id": "101", "amount": "5.000001"}
+    preview = await office.post(CREDITS + "/preview", data=form)
+    assert "Alice" in preview.text
+    assert "0.00 → 5.000001" in preview.text
+    assert not await session.scalar(select(BalanceCredit))
+    confirm = confirmation(preview)
+    assert (
+        await office.post(CREDITS + "/confirm", data={"key": confirm["key"]})
+    ).status_code == 403
+    for _ in range(2):
+        result = await office.post(
+            CREDITS + "/confirm", data={**confirm, "amount": "50", "user_id": "102"}
+        )
+        assert result.status_code == 303
+        assert (
+            "Added 5.000001 USDT to user 101"
+            in (await office.get(result.headers["location"])).text
+        )
+    entry = (await session.scalars(select(BalanceCredit))).one()
+    user = await session.get(User, 101)
+    assert entry.credited_by == "operator"
+    assert entry.balance_before == 0
+    assert user.balance == entry.balance_after == Decimal("5.000001")
+    assert user.owed_balance == Decimal("8.000001")
+    assert not await session.scalar(select(Deposit))
+
+
+@pytest.mark.asyncio
+async def test_credit_validation_and_stale_preview(recovery_office, session):
+    office = recovery_office
+    url = CREDITS + "/preview"
+    token = csrf(await office.get(CREDITS))
+    form = {"user_id": "103", "amount": "1"}
+    assert (await office.post(url, data=form)).status_code == 403
+    form["csrf"] = token
+    for value in ("-1", "0", "NaN", "1e3", "1.0000001"):
+        assert (
+            await office.post(url, data={**form, "amount": value})
+        ).status_code == 400
+    assert (await office.post(url, data={**form, "user_id": "999"})).status_code == 400
+    confirm = confirmation(await office.post(url, data=form))
+    user = await session.get(User, 103)
+    user.balance = Decimal("0.00000001")
+    await session.flush()
+    assert (await office.post(CREDITS + "/confirm", data=confirm)).status_code == 409
+    assert not await session.scalar(select(BalanceCredit))

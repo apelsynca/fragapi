@@ -1,0 +1,54 @@
+{% extends 'base.html' %}
+{% block title %}Add balance{% endblock %}
+{% block content %}
+  {% set home = url_for('backoffice:credits').path %}
+  <div class="overview-heading"><h1>Add balance</h1></div>
+  <section class="panel recovery-note">
+    {% if unavailable %}
+      <p>Credits are available after balances migrate to USDT.</p>
+    {% elif key %}
+      <h2>{{ user.full_name }} {% if user.username %}<small>@{{ user.username }}</small>{% endif %} · ID {{ user.id }}</h2>
+      <dl class="transfer"><div><dt>Available (USDT)</dt><dd>{{ user.balance|usdt }} → {{ after|usdt }}</dd></div></dl>
+      <p class="warning">This credit is immediately spendable. Confirm only if reserves cover it. The owed balance will not change.</p>
+      <form class="controls" method="post" action="{{ url_for('backoffice:confirm_credit').path }}">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="hidden" name="key" value="{{ key }}">
+        <button class="primary">Confirm credit · {{ amount|usdt }} USDT</button>
+        <a href="{{ home }}?user_id={{ user.id }}">Cancel</a>
+      </form>
+      <p>Preview expires in 10 minutes.</p>
+    {% else %}
+      {% if receipt %}<p role="status">Added {{ receipt.amount|usdt }} USDT to user {{ receipt.user_id }} · Receipt {{ receipt.id }}</p>{% endif %}
+      {% if error %}<p role="alert">{{ error }} <a href="{{ home }}">View recent credits</a></p>{% endif %}
+      <form method="post" action="{{ url_for('backoffice:preview_credit').path }}">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <div class="controls credit-fields">
+          <label>Telegram user ID<input name="user_id" inputmode="numeric" maxlength="19" value="{{ user_id or '' }}" required></label>
+          <label>Amount to add (USDT)<input name="amount" inputmode="decimal" maxlength="25" value="{{ amount or '' }}" placeholder="0.000000" required></label>
+          <button class="primary">Preview credit</button>
+        </div>
+      </form>
+      <p>Review the recipient and new balance before confirming. This is not a deposit or a recovery payment.</p>
+    {% endif %}
+  </section>
+  {% if recent %}
+    <section class="ranking">
+      <div class="ranking-header"><h2>Recent credits</h2></div>
+      <div class="panel table-wrap">
+        <table>
+          <thead><tr><th>Time (UTC)</th><th>User ID</th><th>Operator</th><th>Added (USDT)</th><th>Available before → after</th><th>Receipt</th></tr></thead>
+          <tbody>
+            {% for entry in recent %}
+              <tr>
+                <td>{{ entry.created_at.strftime('%Y-%m-%d %H:%M:%S') }}</td>
+                <td><a href="{{ home }}?user_id={{ entry.user_id }}">{{ entry.user_id }}</a></td>
+                <td>{{ entry.credited_by }}</td><td>{{ entry.amount|usdt }}</td>
+                <td>{{ entry.balance_before|usdt }} → {{ entry.balance_after|usdt }}</td><td><small>{{ entry.id }}</small></td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  {% endif %}
+{% endblock %}
