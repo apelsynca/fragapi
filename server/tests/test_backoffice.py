@@ -85,6 +85,7 @@ async def sign_in(client: httpx.AsyncClient) -> None:
     assert result.status_code == 303
     assert result.headers["location"] == BASE
     assert "HttpOnly" in result.headers["set-cookie"]
+    assert "Max-Age=259200;" in result.headers["set-cookie"]
     assert initial != client.cookies[COOKIE]
 
 
@@ -158,7 +159,9 @@ async def test_session_expired(
 ) -> None:
     await sign_in(office)
     (key,) = await store.keys("backoffice:*:admin:*")
-    assert 0 < await store.ttl(key) <= 8 * 3600
+    assert await store.ttl(key) == pytest.approx(
+        timedelta(days=3).total_seconds(), abs=2
+    )
     await store.expire(key, 0)
     assert (await office.get(BASE)).status_code == 303
 

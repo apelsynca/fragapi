@@ -12,7 +12,7 @@ from src.redis import Redis, get_redis
 
 COOKIE = "backoffice_session"
 LOGIN_TTL = 600
-ADMIN_TTL = 8 * 3600
+ADMIN_TTL = 3 * 24 * 3600
 Store = Annotated[Redis, Depends(get_redis)]
 _hasher = PasswordHasher()
 

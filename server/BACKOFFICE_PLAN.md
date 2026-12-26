@@ -63,7 +63,7 @@ Configure `BACKOFFICE_USERNAME` and `BACKOFFICE_PASSWORD_HASH` in `src/config.py
 
 Keep login routes public and place the dashboard and future admin pages on a router with a shared `require_admin` dependency. API tokens and Telegram identities never grant admin access.
 
-- Store opaque, cryptographically random session IDs in an `HttpOnly`, `SameSite=Lax`, host-only cookie scoped to `/backoffice`, with `Secure` over production HTTPS. Use a short-lived anonymous session for login CSRF and a fresh authenticated session with an eight-hour absolute Redis TTL. Invalidate existing sessions on credential rotation.
+- Store opaque, cryptographically random session IDs in an `HttpOnly`, `SameSite=Lax`, host-only cookie scoped to `/backoffice`, with `Secure` over production HTTPS. Use a short-lived anonymous session for login CSRF and a fresh authenticated session with a three-day absolute Redis TTL. Invalidate existing sessions on credential rotation.
 - Namespace Redis keys separately from API auth. Throttle login by trusted client IP and apply an overall limit. Fail closed if session storage is unavailable. Never log credentials, form bodies, cookies or tokens.
 - Return `Cache-Control: no-store` on HTML responses. Disallow framing and restrict assets and form submissions to the same origin.
 
